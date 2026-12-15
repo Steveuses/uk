@@ -155,11 +155,12 @@
         if (random() > .5) props.push({ type: "bench", x: x + 30, y: y + h - 30 });
       }
     }
-    addPoint(1030, 450, "The Copper Kettle", "shop", "A cosy corner café. The locals reckon it does the best tea in the borough.", true);
-    addPoint(2025, 985, "Northbridge Leisure", "shop", "A slightly tired arcade with a surprisingly good milkshake machine.", true);
-    addPoint(480, 1515, "Canal View Stores", "shop", "A little shop that sells absolutely everything.", true);
-    addPoint(2530, 2030, "Riverside Motors", "shop", "MOTs, tyres and questionable air fresheners.", true);
+    addPoint(1030, 450, "The Copper Kettle", "cafe", "A cosy corner café. Mo knows everybody in Northbridge, and the tea is legendary.", true);
+    addPoint(2025, 985, "Northbridge Leisure", "arcade", "A slightly tired arcade with a surprisingly good milkshake machine.", true);
+    addPoint(480, 1515, "Canal View Stores", "shop", "A little shop that sells absolutely everything. The owner keeps a jar of dog biscuits by the till.", true);
+    addPoint(2530, 2030, "Riverside Motors", "garage", "MOTs, tyres, repairs and questionable air fresheners.", true);
     addPoint(1020, 585, "Courier Job Board", "job", "The board is covered in local delivery requests. Press F to take one.");
+    addPoint(350, 310, "Your Flat", "home", "Your little place on Millbank. It is not much, but it is yours.");
     addPostcard(1030, 450, "The Copper Kettle");
     addPostcard(2025, 985, "Northbridge Leisure");
     addPostcard(2530, 2030, "Riverside Motors");
@@ -216,24 +217,44 @@
     const wasDown = keys.has(k);
     keys.add(k);
     if (wasDown) return;
-    if (k === "escape" && started) togglePause();
-    if (k === "e" && started && !paused) toggleVehicle();
-    if (k === "f" && started && !paused) interact();
-    if (k === "r" && started && !paused) { rain = !rain; toast(rain ? "Rain rolling in over Northbridge." : "The rain has cleared."); }
+    if (k === "escape" && started) {
+      if (currentInterior) closeInterior();
+      else if (overlay) closeInfo();
+      else togglePause();
+    }
+    if (k === "e" && started && !paused) { if (currentInterior) closeInterior(); else toggleVehicle(); }
+    if (k === "f" && started && !paused && !currentInterior && !overlay) interact();
+    if (k === "m" && started && !paused) showInfo("map");
+    if (k === "j" && started && !paused) showInfo("journal");
+    if (k === "h" && started && !paused) showInfo("help");
+    if (k === "r" && started && !paused) { rain = !rain; toast(rain ? "Rain rolling in over Northbridge." : "The rain has cleared."); playSound(520,.06); }
   });
   addEventListener("keyup", e => keys.delete(e.key.toLowerCase()));
   addEventListener("blur", () => keys.clear());
   const down = (...names) => names.some(n => keys.has(n));
 
-  let cash = 250, deliveries = 0, mission = null, started = false, paused = false;
-  let toastTimer = 0, rain = false, elapsed = 0, gameHour = 9.7, last = 0;
-  let particles = [];
+  const campaign = [
+    { title:"A Friendly Face", target:"The Copper Kettle", x:1030, y:450, detail:"Head into the Copper Kettle and say hello to Mo. It has been a while since you were in the city centre.", reward:0, line:"Mo: Look who it is! Northbridge has missed you. The place is changing, but the people are still the same." },
+    { title:"A Small Favour", target:"Canal View Stores", x:480, y:1515, detail:"Mo has a parcel for the owner of Canal View Stores. Take it across town and lend a hand.", reward:120, line:"Mo: Knew I could count on you. The shopkeeper says thanks — and the whole street has heard you are back." },
+    { title:"The Station Clock", target:"Northbridge Central", x:2010, y:1470, detail:"Meet railway volunteer Arthur by the old station clock. He has an idea for bringing people together.", reward:130, line:"Arthur: The station used to be the beating heart of this town. Maybe it can be again. Start by showing up." },
+    { title:"Market Day", target:"Market Square", x:1010, y:470, detail:"The traders are short-handed. Visit the market and help get the square ready for the weekend.", reward:140, line:"Market trader: That's the spirit. A town is its people, not the signs over the shops." },
+    { title:"A Greener Northbridge", target:"Victoria Gardens", x:1510, y:970, detail:"The volunteers at Victoria Gardens need another pair of hands. Go and check in with them.", reward:150, line:"Volunteer: Look at this place. A few neighbours, a few hours and a lot of pride. Thank you." },
+    { title:"A Lift for Len", target:"Riverside Motors", x:2530, y:2030, detail:"Len at Riverside Motors has been keeping an old community van alive. Drop by and see what he needs.", reward:160, line:"Len: She's not pretty, but she gets there. You've helped more than you know. Take this for the road." },
+    { title:"The Last Letter", target:"Northbridge Central", x:2010, y:1470, detail:"One last trip to the station. The community has left something there for you.", reward:250, line:"Arthur: This is from everyone. Northbridge is better with you in it. Welcome home." }
+  ];
+  let cash=250,deliveries=0,mission=null,started=false,paused=false;
+  let campaignStep=0,campaignComplete=false,reputation=0,engineLevel=0;
+  let carHealth=100,food=0,currentInterior=null,overlay=null,soundOn=true,audioContext=null;
+  let toastTimer=0,rain=false,elapsed=0,gameHour=9.7,last=0,particles=[];
   try {
     const saved = JSON.parse(localStorage.getItem("northbridge-save") || "null");
     if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
       player.x = saved.x; player.y = saved.y;
-      cash = Number(saved.cash) || 250; deliveries = Number(saved.deliveries) || 0;
-      if (Array.isArray(saved.postcards)) postcards.forEach((card, i) => { card.found = saved.postcards.includes(i); });
+      cash=Number.isFinite(Number(saved.cash))?Number(saved.cash):250;deliveries=Number(saved.deliveries)||0;
+      campaignStep=Math.max(0,Math.min(campaign.length,Number(saved.campaignStep)||0));campaignComplete=!!saved.campaignComplete||campaignStep>=campaign.length;
+      reputation=Number(saved.reputation)||0;engineLevel=Math.max(0,Math.min(2,Number(saved.engineLevel)||0));carHealth=Math.max(0,Math.min(100,Number(saved.carHealth)||100));
+      if(Array.isArray(saved.postcards))postcards.forEach((card,i)=>{card.found=saved.postcards.includes(i);});
+      if(saved.car&&Number.isFinite(saved.car.x)&&Number.isFinite(saved.car.y)){ownCar.x=saved.car.x;ownCar.y=saved.car.y;ownCar.angle=Number(saved.car.angle)||ownCar.angle;ownCar.color=saved.car.color||ownCar.color;ownCar.kind=saved.car.kind||ownCar.kind;}
     }
   } catch (_) {}
 
@@ -241,6 +262,21 @@
   // with the original, minimal HTML page.
   const hudStyle = document.createElement("style");
   hudStyle.textContent = `
+    #interiorPanel,#infoPanel{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;padding:16px;background:#071116cc;backdrop-filter:blur(9px)}
+    #interiorPanel.show,#infoPanel.show{display:flex}
+    .roomCard,.infoCard{width:min(660px,96vw);max-height:92vh;overflow:auto;padding:20px;border:1px solid #dce8df28;border-radius:17px;background:linear-gradient(145deg,#18282d,#0b171c);box-shadow:0 25px 90px #0009}
+    .roomCard h2,.infoCard h2{font-size:clamp(24px,4vw,38px);letter-spacing:-.04em;margin:7px 0 5px}
+    .roomCard p,.infoCard p{color:#b9c8c0;font-size:12px;line-height:1.65}
+    #roomCanvas{width:100%;height:auto;display:block;margin:14px 0;border-radius:10px;border:1px solid #ffffff18;background:#34413c}
+    #roomActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+    .gameAction{padding:12px;border-radius:9px;background:#25373b;color:#edf4ed;border:1px solid #ffffff20;text-align:left;font-weight:800;font-size:11px}
+    .gameAction small{display:block;color:#9eb0a8;font-size:9px;font-weight:500;margin-top:4px}
+    .gameAction.primary{background:#bde477;color:#1a2a23}.gameAction.primary small{color:#40533c}
+    .panelClose{width:100%;padding:11px;border-radius:9px;background:#ffffff12;color:#e6eee8;font-weight:900}
+    #infoText{white-space:pre-line}.infoRow{display:flex;justify-content:space-between;gap:14px;border-bottom:1px solid #ffffff14;padding:9px 0;font-size:11px;color:#c5d2ca}.infoRow b{color:#f2f4ed}
+    #menuActions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}#menuActions button{flex:1;min-width:100px;padding:9px 10px;border-radius:7px;background:#ffffff12;color:#e9f0e8;font-size:9px;font-weight:900}#menuActions button:hover{background:#ffffff22}
+    @media(max-width:650px){#roomActions{grid-template-columns:1fr 1fr}.roomCard,.infoCard{padding:14px}}
+    #touchControls{
     #touchControls{position:fixed;left:10px;right:10px;bottom:55px;display:none;justify-content:space-between;align-items:end;pointer-events:none;z-index:5}
     #touchControls .touchPad{display:grid;grid-template-columns:repeat(3,43px);grid-template-rows:repeat(2,43px);gap:4px}
     #touchControls .touchActions{display:grid;grid-template-columns:repeat(2,54px);gap:5px}
@@ -267,8 +303,27 @@
     <div id="touchControls"><div class="touchPad"><button data-key="w">▲</button><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div><div class="touchActions"><button data-key="shift">RUN</button><button data-key="e">CAR</button><button data-key="f">USE</button><button data-key=" ">BRAKE</button></div></div>
     <div id="legend" class="panel">● You &nbsp; <span style="color:#bde477">●</span> Job / parcel<br><span style="color:#e8d39c">●</span> Postcard</div>
     <button id="controlsButton" class="panel">CONTROLS · H</button>
+    <div id="interiorPanel"><div class="roomCard"><div class="eyebrow">NORTHBRIDGE · INSIDE</div><h2 id="roomTitle">The Copper Kettle</h2><p id="roomDescription"></p><canvas id="roomCanvas" width="620" height="220"></canvas><div id="roomActions"></div><button class="panelClose" id="roomExit">Leave location · E / ESC</button></div></div>
+    <div id="infoPanel"><div class="infoCard"><div class="eyebrow" id="infoEyebrow">NORTHBRIDGE · CITY GUIDE</div><h2 id="infoTitle">City Map</h2><div id="infoText"></div><button class="panelClose" id="infoClose">Close · ESC</button></div></div>
   `);
-  const objective = $("objective"), objectiveText = $("objectiveText"), objectiveBar = $("objectiveBar"), weatherLabel = $("weather");
+  const objective=$("objective"),objectiveText=$("objectiveText"),objectiveBar=$("objectiveBar"),weatherLabel=$("weather");
+  const interiorPanel=$("interiorPanel"),infoPanel=$("infoPanel"),roomTitle=$("roomTitle"),roomDescription=$("roomDescription"),roomActions=$("roomActions"),roomCanvas=$("roomCanvas"),roomCtx=roomCanvas.getContext("2d");
+  const infoTitle=$("infoTitle"),infoText=$("infoText"),infoEyebrow=$("infoEyebrow");
+  const roomSpecs={
+    home:{title:"Your Flat",desc:"Your own little place on Millbank. Put your feet up, save your progress and get ready for another day.",actions:[["rest","Get some rest","Skip to morning · restore stamina"],["save","Save your game","Keep your story, money and discoveries"]]},
+    cafe:{title:"The Copper Kettle",desc:"A warm little café with steamed-up windows, strong tea and Mo behind the counter.",actions:[["tea","A proper cuppa · £5","Restore your energy"],["snack","Toastie and tea · £12","Restore stamina and get a little extra food"]]},
+    shop:{title:"Canal View Stores",desc:"A corner shop with a bell above the door and shelves full of useful odds and ends.",actions:[["snack","Buy a snack · £8","Restore stamina"],["postcard","Buy a souvenir postcard · £15","A little keepsake from Northbridge"]]},
+    garage:{title:"Riverside Motors",desc:"Len's garage. The radio is always on, the kettle is always boiling and there is usually a spare part somewhere.",actions:[["repair","Repair your vehicle · £75","Restore vehicle condition"],["engine","Engine tune-up · £300 / £550","Increase your vehicle's top speed"],["van","Convert to a delivery van · £450","A tougher, roomier vehicle"],["paint","Fresh respray · £40","Give your car a new colour"]]},
+    arcade:{title:"Northbridge Leisure",desc:"A handful of arcade cabinets, a noisy fruit machine and a milkshake machine that may or may not work.",actions:[["arcade","Play the high-score challenge · £10","A quick chance to win a little cash"],["snack","Milkshake · £7","Restore stamina"]]}
+  };
+  const menuActions=document.createElement("div");menuActions.id="menuActions";menuActions.innerHTML='<button id="menuSave">SAVE GAME</button><button id="menuMap">CITY MAP</button><button id="menuJournal">JOURNAL</button><button id="menuSound">SOUND: ON</button><button id="menuReset">RESET SAVE</button>';$("menu").appendChild(menuActions);
+  $("roomExit").addEventListener("click",closeInterior);$("infoClose").addEventListener("click",closeInfo);
+  roomActions.addEventListener("click",e=>{const b=e.target.closest("[data-room-action]");if(b)doRoomAction(b.dataset.roomAction);});
+  $("menuSave").addEventListener("click",()=>{save();toast("Game saved.");});
+  $("menuMap").addEventListener("click",()=>{if(paused)togglePause();showInfo("map");});
+  $("menuJournal").addEventListener("click",()=>{if(paused)togglePause();showInfo("journal");});
+  $("menuSound").addEventListener("click",()=>{soundOn=!soundOn;$("menuSound").textContent="SOUND: "+(soundOn?"ON":"OFF");if(soundOn)playSound(620,.08);});
+  $("menuReset").addEventListener("click",()=>{if(confirm("Start a new game? This deletes your Northbridge save.")){localStorage.removeItem("northbridge-save");location.reload();}});
   for (const button of document.querySelectorAll("#touchControls button[data-key]")) {
     const key = button.getAttribute("data-key");
     const release = e => { e.preventDefault(); keys.delete(key); };
@@ -286,28 +341,9 @@
   addEventListener("keydown", e => { if (e.key.toLowerCase() === "h" && started && !paused) { showControls = !showControls; toast(showControls ? "WASD move/drive · SHIFT sprint · E enter/exit · F interact · SPACE handbrake · R rain · ESC pause" : "Controls hidden."); } });
 
   function toast(message) { ui.toast.textContent = message; ui.toast.classList.add("show"); toastTimer = 3.4; }
-  function save() {
-    try {
-      const p = player.vehicle || player;
-      localStorage.setItem("northbridge-save", JSON.stringify({ x: p.x, y: p.y, cash, deliveries, postcards: postcards.map((card, i) => card.found ? i : null).filter(i => i !== null) }));
-    } catch (_) {}
-  }
-  function togglePause() {
-    paused = !paused;
-    ui.screen.classList.toggle("hidden", !paused);
-    if (paused) {
-      ui.eyebrow.textContent = "Take a breather";
-      ui.title.innerHTML = "GAME <span>PAUSED</span>";
-      ui.menuText.textContent = "Northbridge will be right here when you're ready. Your progress is saved automatically.";
-      ui.start.textContent = "Back to the city →";
-      save();
-    } else {
-      ui.eyebrow.textContent = "Your city. Your rules.";
-      ui.title.innerHTML = "NORTH<span>BRIDGE</span>";
-      ui.menuText.textContent = "A free-roam playground in a fictional UK city. Wander the high street, cruise the ring roads, explore the park and estates, or pick up a few deliveries. No missions required. Just go wherever you fancy.";
-      ui.start.textContent = "Enter Northbridge →";
-    }
-  }
+  function playSound(frequency=520,duration=.09){if(!soundOn)return;try{const AudioCtx=window.AudioContext||window.webkitAudioContext;if(!AudioCtx)return;const ac=window.__northbridgeAudio||(window.__northbridgeAudio=new AudioCtx());if(ac.state==="suspended")ac.resume();const osc=ac.createOscillator(),gain=ac.createGain();osc.type="sine";osc.frequency.value=frequency;gain.gain.setValueAtTime(.0001,ac.currentTime);gain.gain.exponentialRampToValueAtTime(.045,ac.currentTime+.012);gain.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+duration);osc.connect(gain);gain.connect(ac.destination);osc.start();osc.stop(ac.currentTime+duration+.02);}catch(_){}}
+  function save(){try{const p=player.vehicle||player;localStorage.setItem("northbridge-save",JSON.stringify({x:p.x,y:p.y,cash,deliveries,campaignStep,campaignComplete,reputation,engineLevel,carHealth,postcards:postcards.map((c,i)=>c.found?i:null).filter(i=>i!==null),car:{x:ownCar.x,y:ownCar.y,angle:ownCar.angle,color:ownCar.color,kind:ownCar.kind}}));}catch(_){toast("Save unavailable in this browser session.");}}
+  function togglePause(){if(currentInterior||overlay)return;paused=!paused;ui.screen.classList.toggle("hidden",!paused);if(paused){ui.eyebrow.textContent="Take a breather";ui.title.innerHTML="GAME <span>PAUSED</span>";ui.menuText.textContent="Your Northbridge adventure is saved automatically. Use the quick tools below or head back into the city.";ui.start.textContent="Back to the city →";$("menuSound").textContent="SOUND: "+(soundOn?"ON":"OFF");save();}else{ui.eyebrow.textContent="Your city. Your story.";ui.title.innerHTML="NORTH<span>BRIDGE</span>";ui.menuText.textContent="A complete free-roam story set in a fictional UK city. Help the neighbours, explore every district, find the postcards and make Northbridge feel like home.";ui.start.textContent="Enter Northbridge →";}}
   ui.start.addEventListener("click", () => {
     if (paused) { togglePause(); return; }
     started = true;
@@ -368,31 +404,46 @@
       toast(nearest.kind === "bus" ? "You have the bus. Big responsibility." : "You're in the car. Remember, we drive on the left.");
     } else toast("No vehicle close enough. Find your blue hatchback.");
   }
-  function interact() {
-    const p = player.vehicle || player;
-    if (mission && Math.hypot(mission.x - p.x, mission.y - p.y) < 105) {
-      cash += 150; deliveries++;
-      toast("Parcel delivered. +£150. Nice one.");
-      mission = null; save(); return;
-    }
-    const collectible = postcards.find(card => !card.found && Math.hypot(card.x - p.x, card.y - p.y) < 50);
-    if (collectible) {
-      collectible.found = true; cash += 35;
-      toast("Northbridge postcard found: " + collectible.name + ". +£35");
-      save(); return;
-    }
-    const point = nearestPoint(p.x, p.y, 112);
-    if (!point) { toast("Nothing to interact with here. Keep exploring."); return; }
-    if (point.kind === "job") {
-      if (mission) { toast("Finish your current delivery first."); return; }
-      const options = points.filter(q => q.delivery);
-      mission = choose(options);
-      toast("Parcel collected. Deliver it to " + mission.name + " for £150.");
-      return;
-    }
+  function currentCampaign(){return campaignComplete?null:campaign[campaignStep];}
+  function finishCampaignStep(){const ch=currentCampaign();if(!ch)return;if(ch.reward)cash+=ch.reward;reputation++;campaignStep++;if(campaignStep>=campaign.length){campaignComplete=true;save();toast("NORTHBRIDGE IS HOME — story complete. The city is yours.");playSound(880,.2);showInfo("ending");}else{save();toast(ch.line+(ch.reward?"  +£"+ch.reward:""));playSound(720,.12);}}
+  function openInterior(point){if(player.vehicle){toast("Park up and step out before going inside.");return;}const spec=roomSpecs[point.kind];if(!spec){toast(point.description);return;}currentInterior=point;roomTitle.textContent=spec.title;roomDescription.textContent=spec.desc;roomActions.innerHTML=spec.actions.map((a,i)=>'<button class="gameAction '+(i===0?'primary':'')+'" data-room-action="'+a[0]+'">'+a[1]+'<small>'+a[2]+'</small></button>').join("");interiorPanel.classList.add("show");drawInterior();playSound(480,.06);}
+  function closeInterior(){currentInterior=null;interiorPanel.classList.remove("show");}
+  function drawInterior(){const c=roomCtx,w=roomCanvas.width,h=roomCanvas.height;c.clearRect(0,0,w,h);c.fillStyle="#4b4940";c.fillRect(0,0,w,h);c.fillStyle="#827761";c.fillRect(0,0,w,82);c.fillStyle="#b7aa8f";c.fillRect(0,82,w,h-82);c.fillStyle="#d9cfb4";c.fillRect(0,78,w,7);for(let x=0;x<w;x+=58){c.fillStyle="#756d5c";c.fillRect(x,84,2,h-84);}const k=currentInterior?.kind;
+    if(k==="cafe"){c.fillStyle="#3a2924";c.fillRect(55,35,510,26);c.fillStyle="#a96f49";c.fillRect(70,38,480,16);c.fillStyle="#e4d4b0";c.fillRect(82,17,95,34);c.fillStyle="#24383a";c.font="bold 17px Georgia";c.fillText("THE COPPER KETTLE",91,40);c.fillStyle="#765038";c.fillRect(335,102,205,23);c.fillStyle="#aa784e";c.fillRect(335,100,205,6);for(let i=0;i<3;i++){c.fillStyle="#3d554f";c.fillRect(365+i*55,138,28,27);c.fillStyle="#8b6e4d";c.fillRect(358+i*55,164,42,5);}c.fillStyle="#d8c49b";c.fillRect(70,106,110,75);c.fillStyle="#6f8880";c.fillRect(78,113,94,59);c.fillStyle="#e9dfc8";c.font="15px Georgia";c.fillText("TEA · CAKE · CHAT",74,202);}
+    else if(k==="garage"){c.fillStyle="#5d6260";c.fillRect(35,32,160,124);c.fillStyle="#28373b";c.fillRect(45,42,140,105);c.strokeStyle="#abb3a8";c.lineWidth=4;for(let y=47;y<145;y+=15){c.beginPath();c.moveTo(45,y);c.lineTo(185,y);c.stroke();}c.fillStyle="#d6c29d";c.fillRect(220,32,340,22);c.fillStyle="#253337";c.font="bold 17px system-ui";c.fillText("RIVERSIDE MOTORS",232,48);c.fillStyle="#454f4e";c.fillRect(240,108,260,35);c.fillStyle="#b7b6a4";c.fillRect(255,96,230,12);c.fillStyle=ownCar.color;c.fillRect(290,124,150,25);c.fillStyle="#253a40";c.fillRect(317,110,90,30);}
+    else if(k==="home"){c.fillStyle="#425b62";c.fillRect(55,27,110,72);c.fillStyle="#9db5b2";c.fillRect(62,34,96,59);c.fillStyle="#d7c9a9";c.fillRect(260,40,300,8);c.fillStyle="#73523e";c.fillRect(220,108,210,48);c.fillStyle="#987455";c.fillRect(205,154,240,13);c.fillStyle="#d8d0b9";c.fillRect(470,95,70,80);c.fillStyle="#8a9a8e";c.fillRect(480,105,50,60);c.fillStyle="#28383a";c.font="bold 14px system-ui";c.fillText("HOME SWEET HOME",65,192);}
+    else if(k==="arcade"){for(let i=0;i<5;i++){c.fillStyle=["#a14f43","#4c8492","#8b6d9d","#b68d4e","#51816b"][i];c.fillRect(35+i*112,55,78,116);c.fillStyle="#19282d";c.fillRect(43+i*112,63,62,58);c.fillStyle="#d9e4d2";c.fillRect(49+i*112,70,50,43);c.fillStyle="#292f34";c.fillRect(63+i*112,135,24,20);}c.fillStyle="#d9d1bb";c.font="bold 18px system-ui";c.fillText("NORTHBRIDGE LEISURE",195,29);}
+    else{c.fillStyle="#8c6b4b";c.fillRect(55,45,510,18);c.fillStyle="#3b4d4c";c.fillRect(90,90,440,76);c.fillStyle="#d4c29f";c.fillRect(100,99,420,58);c.fillStyle="#405c52";c.font="bold 17px system-ui";c.fillText("OPEN EVERY DAY",225,133);}c.fillStyle="#ffffff1a";c.fillRect(0,h-8,w,8);}
+  function doRoomAction(a){if(a==="rest"){gameHour=8;player.stamina=100;carHealth=Math.min(100,carHealth+10);toast("A good rest. Fresh start, fresh morning.");}
+    else if(a==="save"){save();toast("Your progress is safely saved.");}
+    else if(["tea","snack"].includes(a)){const price=a==="tea"?5:currentInterior.kind==="shop"?8:currentInterior.kind==="arcade"?7:12;if(cash<price){toast("Not enough cash for that.");return;}cash-=price;player.stamina=100;food++;toast(a==="tea"?"A proper cuppa. Energy restored.":"That hit the spot. Energy restored.");}
+    else if(a==="postcard"){if(cash<15){toast("You need £15 for a souvenir.");return;}cash-=15;toast("A Northbridge souvenir for the mantelpiece.");}
+    else if(a==="repair"){if(carHealth>=100){toast("Your vehicle is already in good shape.");return;}if(cash<75){toast("Repairs cost £75. Come back when you have enough.");return;}cash-=75;carHealth=100;toast("Len has patched it up. Vehicle condition restored.");}
+    else if(a==="engine"){if(engineLevel>=2){toast("Engine tune-up is already at its best.");return;}const price=engineLevel===0?300:550;if(cash<price){toast("You need £"+price+" for the next tune-up.");return;}cash-=price;engineLevel++;toast("Engine tune-up installed. Better top speed unlocked.");}
+    else if(a==="van"){if(ownCar.kind==="van"){toast("You already have the delivery van.");return;}if(cash<450){toast("The van conversion costs £450.");return;}cash-=450;ownCar.kind="van";ownCar.w=47;ownCar.h=24;ownCar.color="#d8d6c7";toast("Your hatchback has been converted into a delivery van.");}
+    else if(a==="paint"){if(cash<40){toast("A respray costs £40.");return;}cash-=40;const colours=["#4d9ac6","#b64e42","#d0ad62","#5e826a","#77718d","#e0dfd5"];const at=colours.indexOf(ownCar.color);ownCar.color=colours[(at+1)%colours.length];toast("Fresh paint. Looking smart.");}
+    else if(a==="arcade"){if(cash<10){toast("The arcade challenge costs £10.");return;}cash-=10;const prize=Math.floor(Math.random()*51);cash+=prize;toast(prize>=30?"New high score! You won £"+prize+".":"Not your day. You won £"+prize+".");}
+    save();drawInterior();updateHud();if(a!=="save")playSound(640,.1);}
+  function closeInfo(){overlay=null;infoPanel.classList.remove("show");}
+  function showInfo(kind){overlay=kind;infoPanel.classList.add("show");
+    if(kind==="map"){infoEyebrow.textContent="NORTHBRIDGE · STREET MAP";infoTitle.textContent="Explore the city";infoText.innerHTML='<p>Green markers are work boards, gold markers are postcards, and the pale star is your current story destination.</p><canvas id="infoMap" width="620" height="500" style="width:100%;height:auto;background:#53694f;border-radius:10px"></canvas><p>Millbank Estate · Market Quarter · Old Town · Victoria Gardens · Canal Side · High Street · Central Station · Riverside.</p>';drawMinimap();const big=$("infoMap");if(big){const c=big.getContext("2d");c.drawImage(mini,0,0,big.width,big.height);const t=currentCampaign();if(t){c.fillStyle="#fff";c.beginPath();c.arc(t.x/WORLD.w*big.width,t.y/WORLD.h*big.height,9,0,Math.PI*2);c.fill();}}}
+    else if(kind==="journal"){infoEyebrow.textContent="NORTHBRIDGE · YOUR JOURNAL";infoTitle.textContent="The story so far";const t=currentCampaign();infoText.innerHTML='<div class="infoRow"><span>Story chapters</span><b>'+campaignStep+'/'+campaign.length+'</b></div><div class="infoRow"><span>Neighbourhood reputation</span><b>'+reputation+'</b></div><div class="infoRow"><span>Deliveries completed</span><b>'+deliveries+'</b></div><div class="infoRow"><span>Postcards found</span><b>'+postcards.filter(c=>c.found).length+'/'+postcards.length+'</b></div><div class="infoRow"><span>Cash</span><b>£'+cash+'</b></div><div class="infoRow"><span>Vehicle condition</span><b>'+carHealth+'%</b></div><div class="infoRow"><span>Engine tune-ups</span><b>'+engineLevel+'/2</b></div><h3>'+(t?t.title:"The Northbridge story is complete")+'</h3><p>'+(t?t.detail:"You have helped bring the neighbourhood together. Keep exploring and taking local jobs.")+'</p><p>Use the job board for repeatable courier work. Visit Riverside Motors to repair or improve your vehicle.</p>';}
+    else if(kind==="help"){infoEyebrow.textContent="NORTHBRIDGE · FIELD GUIDE";infoTitle.textContent="How to play";infoText.innerHTML='<div class="infoRow"><span>W A S D / arrows</span><b>Move / drive</b></div><div class="infoRow"><span>SHIFT</span><b>Sprint</b></div><div class="infoRow"><span>E</span><b>Enter / leave vehicle or interior</b></div><div class="infoRow"><span>F</span><b>Talk, use, collect or deliver</b></div><div class="infoRow"><span>M</span><b>City map</b></div><div class="infoRow"><span>J</span><b>Journal</b></div><div class="infoRow"><span>R</span><b>Toggle rain</b></div><div class="infoRow"><span>SPACE</span><b>Handbrake</b></div><div class="infoRow"><span>ESC</span><b>Pause / close</b></div><p>Park before entering a shop. Your flat is a safe place to rest and save. The garage repairs and tunes your car.</p>';}
+    else if(kind==="ending"){infoEyebrow.textContent="NORTHBRIDGE · THE END";infoTitle.textContent="A city feels like home";infoText.innerHTML='<p>When you arrived, Northbridge felt like somewhere you used to know. Through small favours, long drives and familiar faces, you helped the neighbours find their pride in it again.</p><p>Mo, Arthur, the market traders and Len all have a reason to smile. The story is complete — but the city is still open.</p><div class="infoRow"><span>Campaign</span><b>Complete</b></div><div class="infoRow"><span>Reputation earned</span><b>'+reputation+'</b></div><div class="infoRow"><span>Deliveries</span><b>'+deliveries+'</b></div><p>Thank you for making Northbridge yours.</p><button class="gameAction primary" id="endingContinue">CONTINUE FREE ROAM</button>';const b=$("endingContinue");if(b)b.addEventListener("click",closeInfo);}
+  }
+  function interact(){
+    const p=player.vehicle||player;
+    if(mission&&Math.hypot(mission.x-p.x,mission.y-p.y)<108){cash+=150;deliveries++;reputation++;toast("Parcel delivered. +£150. Nice one.");mission=null;save();playSound(820,.14);return;}
+    const card=postcards.find(c=>!c.found&&Math.hypot(c.x-p.x,c.y-p.y)<56);
+    if(card){card.found=true;cash+=35;reputation++;toast("Postcard collected: "+card.name+". +£35");save();playSound(920,.13);return;}
+    const chapter=currentCampaign();
+    if(chapter&&Math.hypot(chapter.x-p.x,chapter.y-p.y)<115){finishCampaignStep();return;}
+    const point=nearestPoint(p.x,p.y,112);
+    if(!point){toast("Nothing to interact with here. Have a look around.");return;}
+    if(point.kind==="job"){if(mission){toast("Finish your current delivery first.");return;}mission=choose(points.filter(q=>q.delivery));toast("Parcel collected. Deliver it to "+mission.name+" for £150.");playSound(560,.08);return;}
+    if(["home","cafe","shop","garage","arcade"].includes(point.kind)){openInterior(point);return;}
     toast(point.description);
   }
-
   function trafficIsGreen(axis) {
     const phase = elapsed % 14;
     return axis === "h" ? phase < 6.2 : phase >= 7.1;
@@ -430,17 +481,17 @@
       const accel = down("w", "arrowup") ? (v.kind === "bus" ? 310 : 390) : down("s", "arrowdown") ? -300 : 0;
       v.speed += accel * dt;
       v.speed *= Math.pow(down(" ") ? .86 : .989, dt * 60);
-      const maxSpeed = v.kind === "bus" ? 370 : v.kind === "van" ? 440 : 540;
+      const maxSpeed = (v.kind === "bus" ? 370 : v.kind === "van" ? 440 : 540) + (v.own ? engineLevel * 75 : 0);
       v.speed = Math.max(-165, Math.min(maxSpeed, v.speed));
       const steer = (down("d", "arrowright") ? 1 : 0) - (down("a", "arrowleft") ? 1 : 0);
       if (Math.abs(v.speed) > 7) v.angle += steer * (v.kind === "bus" ? 1.55 : 2.05) * dt * Math.sign(v.speed) * Math.min(1, Math.abs(v.speed) / 105);
       const nx = v.x + Math.cos(v.angle) * v.speed * dt, ny = v.y + Math.sin(v.angle) * v.speed * dt;
       if (!isBlocked(nx, ny, v.kind === "bus" ? 18 : 14)) { v.x = nx; v.y = ny; }
-      else { v.speed *= -.18; toastTimer = Math.max(toastTimer, .35); }
+      else { v.speed *= -.18; if(v.own)carHealth=Math.max(0,carHealth-7); toastTimer = Math.max(toastTimer, .35); }
       // A little give when clipping another road user.
       for (const other of traffic) {
         if (other === v) continue;
-        if (Math.hypot(v.x - other.x, v.y - other.y) < 25) { v.speed *= -.42; other.speed *= .35; break; }
+        if (Math.hypot(v.x - other.x, v.y - other.y) < 25) { v.speed *= -.42; other.speed *= .35; if(v.own)carHealth=Math.max(0,carHealth-4); break; }
       }
       player.x = v.x; player.y = v.y; player.angle = v.angle;
     }
@@ -687,9 +738,10 @@
       ctx.fillStyle = "#f0d99b"; ctx.beginPath(); ctx.arc(c.x, c.y, 3, 0, Math.PI * 2); ctx.fill();
     }
     if (mission) {
-      ctx.strokeStyle = "#bde477"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(mission.x, mission.y, 18 + Math.sin(elapsed * 4) * 3, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = "#bde477"; ctx.font = "900 10px system-ui"; ctx.textAlign = "center"; ctx.fillText("DROP", mission.x, mission.y - 27);
+      ctx.strokeStyle="#bde477";ctx.lineWidth=3;ctx.beginPath();ctx.arc(mission.x,mission.y,18+Math.sin(elapsed*4)*3,0,Math.PI*2);ctx.stroke();
+      ctx.fillStyle="#bde477";ctx.font="900 10px system-ui";ctx.textAlign="center";ctx.fillText("DROP",mission.x,mission.y-27);
     }
+    const story=currentCampaign();if(story){ctx.strokeStyle="#fff3a6";ctx.lineWidth=3;ctx.beginPath();ctx.arc(story.x,story.y,24+Math.sin(elapsed*3)*4,0,Math.PI*2);ctx.stroke();ctx.fillStyle="#fff3a6";ctx.font="900 12px system-ui";ctx.textAlign="center";ctx.fillText("★",story.x,story.y+4);ctx.font="900 10px system-ui";ctx.fillText(story.target.toUpperCase(),story.x,story.y-34);}
   }
   function drawLightsAndRain(night) {
     if (night > .02) {
@@ -715,7 +767,8 @@
     for (const y of roadY) mctx.fillRect(0, (y - WORLD.road / 2) * sy, mw, WORLD.road * sy);
     for (const p of points) if (p.kind === "job") { mctx.fillStyle = "#bde477"; mctx.beginPath(); mctx.arc(p.x * sx, p.y * sy, 3, 0, Math.PI * 2); mctx.fill(); }
     for (const c of postcards) if (!c.found) { mctx.fillStyle = "#f0d99b"; mctx.fillRect(c.x * sx - 2, c.y * sy - 2, 4, 4); }
-    if (mission) { mctx.fillStyle = "#bde477"; mctx.beginPath(); mctx.arc(mission.x * sx, mission.y * sy, 5, 0, Math.PI * 2); mctx.fill(); }
+    if (mission) { mctx.fillStyle="#bde477";mctx.beginPath();mctx.arc(mission.x*sx,mission.y*sy,5,0,Math.PI*2);mctx.fill(); }
+    const story=currentCampaign();if(story){mctx.fillStyle="#fff2a0";mctx.beginPath();mctx.arc(story.x*sx,story.y*sy,5,0,Math.PI*2);mctx.fill();}
     const p = player.vehicle || player;
     mctx.fillStyle = "#fff"; mctx.beginPath(); mctx.arc(p.x * sx, p.y * sy, 5, 0, Math.PI * 2); mctx.fill();
     mctx.strokeStyle = "#1b2425"; mctx.lineWidth = 2; mctx.stroke();
@@ -735,6 +788,7 @@
     ui.mode.textContent = player.vehicle ? (player.vehicle.kind === "bus" ? "IN THE BUS" : "DRIVING") : "ON FOOT";
     ui.speed.textContent = player.vehicle ? Math.round(Math.abs(player.vehicle.speed) * .17) + " mph" : "0 mph";
     ui.deliveries.textContent = String(deliveries);
+    const chapter=currentCampaign();
     const hour = Math.floor(gameHour), minute = Math.floor((gameHour % 1) * 60);
     const pad = n => String(n).padStart(2, "0");
     ui.clock.textContent = "MON " + pad(hour) + ":" + pad(minute) + " · " + (hour < 6 || hour > 20 ? "NIGHT" : hour < 11 ? "MORNING" : hour < 17 ? "DAYTIME" : "EVENING");
@@ -748,14 +802,12 @@
     if (mission && Math.hypot(mission.x - p.x, mission.y - p.y) < 115) prompt += ' <span style="opacity:.45">·</span> <span class="key">F</span> Deliver parcel';
     if (collectible) prompt += ' <span style="opacity:.45">·</span> <span class="key">F</span> Collect postcard';
     ui.prompt.innerHTML = prompt;
-    if (mission) {
-      const d = Math.round(Math.hypot(mission.x - p.x, mission.y - p.y));
-      objectiveText.textContent = "DELIVER TO " + mission.name.toUpperCase() + " · " + d + " M AWAY";
-      objectiveBar.style.width = Math.max(0, Math.min(100, 100 - d / 34)) + "%";
-    } else {
-      objectiveText.textContent = "FREE ROAM · " + postcards.filter(c => c.found).length + "/" + postcards.length + " POSTCARDS FOUND · TAKE A JOB AT A £ MARKER";
-      objectiveBar.style.width = (postcards.filter(c => c.found).length / postcards.length * 100) + "%";
-    }
+    if(mission){const d=Math.round(Math.hypot(mission.x-p.x,mission.y-p.y));objectiveText.textContent="COURIER JOB · "+mission.name.toUpperCase()+" · "+d+" M AWAY";objectiveBar.style.width=Math.max(0,Math.min(100,100-d/34))+"%";}
+    else if(chapter){const d=Math.round(Math.hypot(chapter.x-p.x,chapter.y-p.y));objectiveText.textContent="CHAPTER "+(campaignStep+1)+"/"+campaign.length+" · "+chapter.title.toUpperCase()+" · "+d+" M";objectiveBar.style.width=(campaignStep/campaign.length*100)+"%";}
+    else{objectiveText.textContent="FREE ROAM · "+postcards.filter(c=>c.found).length+"/"+postcards.length+" POSTCARDS · "+reputation+" REPUTATION";objectiveBar.style.width=(postcards.filter(c=>c.found).length/postcards.length*100)+"%";}
+    if(currentInterior||overlay)ui.prompt.innerHTML='<span class="key">ESC</span> Close panel';
+    else if(nearest&&["home","cafe","shop","garage","arcade"].includes(nearest.kind))ui.prompt.innerHTML+='<span style="opacity:.45"> · </span><span class="key">F</span> Enter '+nearest.name;
+    else if(chapter&&Math.hypot(chapter.x-p.x,chapter.y-p.y)<125)ui.prompt.innerHTML+='<span style="opacity:.45"> · </span><span class="key">F</span> Continue story';
   }
 
   function render() {
@@ -783,7 +835,7 @@
   function frame(now) {
     const dt = Math.min(.04, Math.max(0, (now - last) / 1000 || 0));
     last = now;
-    if (started && !paused) update(dt);
+    if (started && !paused && !currentInterior && !overlay) update(dt);
     render();
     requestAnimationFrame(frame);
   }
