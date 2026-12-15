@@ -174,8 +174,8 @@
   }
   buildCity();
 
-  const player = { x: 550, y: 340, angle: 0, vehicle: null, stamina: 100 };
-  const ownCar = { x: 620, y: 340, angle: -Math.PI / 2, speed: 0, color: "#4d9ac6", kind: "hatchback", w: 41, h: 22, own: true, stopped: 0 };
+  const player = { x: 340, y: 300, angle: 0, vehicle: null, stamina: 100 };
+  const ownCar = { x: 420, y: 300, angle: -Math.PI / 2, speed: 0, color: "#4d9ac6", kind: "hatchback", w: 41, h: 22, own: true, stopped: 0 };
   function spawnTraffic() {
     const paint = ["#d6d1c3", "#9b4c42", "#496d82", "#c8ad6e", "#777c78", "#34434a", "#aeb5ae", "#5d8065", "#e2e0d7"];
     for (let i = 0; i < 30; i++) {
@@ -272,7 +272,13 @@
   for (const button of document.querySelectorAll("#touchControls button[data-key]")) {
     const key = button.getAttribute("data-key");
     const release = e => { e.preventDefault(); keys.delete(key); };
-    button.addEventListener("pointerdown", e => { e.preventDefault(); keys.add(key); if (button.setPointerCapture) button.setPointerCapture(e.pointerId); });
+    button.addEventListener("pointerdown", e => {
+      e.preventDefault();
+      if (key === "e") { if (started && !paused) toggleVehicle(); }
+      else if (key === "f") { if (started && !paused) interact(); }
+      else keys.add(key);
+      if (button.setPointerCapture) button.setPointerCapture(e.pointerId);
+    });
     button.addEventListener("pointerup", release); button.addEventListener("pointercancel", release); button.addEventListener("lostpointercapture", release);
   }
   let showControls = false;
@@ -322,7 +328,17 @@
     for (const t of trees) if (Math.hypot(x - t.x, y - t.y) < t.s * 11 + radius * .55) return true;
     return false;
   }
-  if (isBlocked(player.x, player.y, 10)) { player.x = 550; player.y = 340; }
+  if (isBlocked(player.x, player.y, 10)) {
+    let found = false;
+    for (let y = 300; y < 690 && !found; y += 22) for (let x = 335; x < 690; x += 22) {
+      if (!isBlocked(x, y, 10)) { player.x = x; player.y = y; found = true; break; }
+    }
+  }
+  if (isBlocked(ownCar.x, ownCar.y, 14)) {
+    const candidates = [[player.x + 72, player.y], [player.x - 72, player.y], [player.x, player.y + 72], [player.x, player.y - 72]];
+    const clear = candidates.find(([x, y]) => !isBlocked(x, y, 14));
+    if (clear) { ownCar.x = clear[0]; ownCar.y = clear[1]; }
+  }
   function nearestPoint(x, y, radius = 95) {
     let best = null, bestDistance = radius;
     for (const p of points) {
