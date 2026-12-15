@@ -159,7 +159,7 @@
     addPoint(2025, 985, "Northbridge Leisure", "arcade", "A slightly tired arcade with a surprisingly good milkshake machine.", true);
     addPoint(480, 1515, "Canal View Stores", "shop", "A little shop that sells absolutely everything. The owner keeps a jar of dog biscuits by the till.", true);
     addPoint(2530, 2030, "Riverside Motors", "garage", "MOTs, tyres, repairs and questionable air fresheners.", true);
-    addPoint(1020, 585, "Courier Job Board", "job", "The board is covered in local delivery requests. Press F to take one.");
+    addPoint(1115, 500, "Courier Job Board", "job", "The board is covered in local delivery requests. Press F to take one.");
     addPoint(350, 310, "Your Flat", "home", "Your little place on Millbank. It is not much, but it is yours.");
     addPostcard(1030, 450, "The Copper Kettle");
     addPostcard(2025, 985, "Northbridge Leisure");
