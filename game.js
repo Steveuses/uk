@@ -605,7 +605,10 @@
       const vehicleMove = moveBody(v, v.vx * dt, v.vy * dt, radius);
       if (vehicleMove.hitX || vehicleMove.hitY) {
         const impact = Math.abs(forwardSpeed);
-        v.vx *= -.12; v.vy *= -.12;
+        // Remove only the velocity pointing into the obstacle so the vehicle can
+        // keep rolling along the kerb or wall instead of being abruptly stopped.
+        if (vehicleMove.hitX) v.vx = 0;
+        if (vehicleMove.hitY) v.vy = 0;
         if (v.own && impact > 70 && (v.impactCooldown || 0) <= 0) {
           carHealth = Math.max(0, carHealth - Math.min(16, Math.round(impact / 45)));
           v.impactCooldown = .8;
@@ -872,7 +875,7 @@
     const bob = moving ? Math.abs(Math.sin(player.walkPhase * 2)) * 1.1 : 0;
     ctx.save();
     ctx.translate(player.x, player.y + bob);
-    ctx.rotate(player.angle);
+    ctx.rotate(player.angle + Math.PI / 2);
     // Soft contact shadow, feet, jacket and head remain legible at a glance.
     ctx.fillStyle = "#0005";
     ctx.beginPath(); ctx.ellipse(1, 5, 9, 5, 0, 0, Math.PI * 2); ctx.fill();
