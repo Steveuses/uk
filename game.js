@@ -174,8 +174,8 @@
   }
   buildCity();
 
-  const player = { x: 405, y: 390, angle: 0, vehicle: null, stamina: 100 };
-  const ownCar = { x: 405, y: 475, angle: -Math.PI / 2, speed: 0, color: "#4d9ac6", kind: "hatchback", w: 41, h: 22, own: true, stopped: 0 };
+  const player = { x: 550, y: 340, angle: 0, vehicle: null, stamina: 100 };
+  const ownCar = { x: 620, y: 340, angle: -Math.PI / 2, speed: 0, color: "#4d9ac6", kind: "hatchback", w: 41, h: 22, own: true, stopped: 0 };
   function spawnTraffic() {
     const paint = ["#d6d1c3", "#9b4c42", "#496d82", "#c8ad6e", "#777c78", "#34434a", "#aeb5ae", "#5d8065", "#e2e0d7"];
     for (let i = 0; i < 30; i++) {
@@ -198,9 +198,10 @@
   function spawnPedestrians() {
     for (let i = 0; i < 70; i++) {
       const b = choose(blocks);
-      pedestrians.push({
-        x: b.x + between(15, b.w - 15), y: b.y + between(15, b.h - 15),
-        angle: between(0, Math.PI * 2), speed: between(10, 21), turn: between(0, 3),
+      let x = b.x + between(15, b.w - 15), y = b.y + between(15, b.h - 15), tries = 0;
+      while (isBlocked(x, y, 7) && tries++ < 24) { x = b.x + between(15, b.w - 15); y = b.y + between(15, b.h - 15); }
+      if (!isBlocked(x, y, 7)) pedestrians.push({
+        x, y, angle: between(0, Math.PI * 2), speed: between(10, 21), turn: between(0, 3),
         coat: choose(["#b26f52", "#55798c", "#9d9a80", "#77617b", "#d2c9b1", "#384d4d"])
       });
     }
@@ -321,6 +322,7 @@
     for (const t of trees) if (Math.hypot(x - t.x, y - t.y) < t.s * 11 + radius * .55) return true;
     return false;
   }
+  if (isBlocked(player.x, player.y, 10)) { player.x = 550; player.y = 340; }
   function nearestPoint(x, y, radius = 95) {
     let best = null, bestDistance = radius;
     for (const p of points) {
