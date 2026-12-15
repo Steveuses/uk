@@ -155,7 +155,7 @@
         if (random() > .5) props.push({ type: "bench", x: x + 30, y: y + h - 30 });
       }
     }
-    addPoint(1030, 450, "The Copper Kettle", "cafe", "A cosy corner café. Mo knows everybody in Northbridge, and the tea is legendary.", true);
+    addPoint(1030, 490, "The Copper Kettle", "cafe", "A cosy corner café. Mo knows everybody in Northbridge, and the tea is legendary.", true);
     addPoint(2025, 985, "Northbridge Leisure", "arcade", "A slightly tired arcade with a surprisingly good milkshake machine.", true);
     addPoint(480, 1515, "Canal View Stores", "shop", "A little shop that sells absolutely everything. The owner keeps a jar of dog biscuits by the till.", true);
     addPoint(2530, 2030, "Riverside Motors", "garage", "MOTs, tyres, repairs and questionable air fresheners.", true);
@@ -234,10 +234,10 @@
   const down = (...names) => names.some(n => keys.has(n));
 
   const campaign = [
-    { title:"A Friendly Face", target:"The Copper Kettle", x:1030, y:450, detail:"Head into the Copper Kettle and say hello to Mo. It has been a while since you were in the city centre.", reward:0, line:"Mo: Look who it is! Northbridge has missed you. The place is changing, but the people are still the same." },
+    { title:"A Friendly Face", target:"The Copper Kettle", x:1030, y:490, detail:"Head into the Copper Kettle and say hello to Mo. It has been a while since you were in the city centre.", reward:0, line:"Mo: Look who it is! Northbridge has missed you. The place is changing, but the people are still the same." },
     { title:"A Small Favour", target:"Canal View Stores", x:480, y:1515, detail:"Mo has a parcel for the owner of Canal View Stores. Take it across town and lend a hand.", reward:120, line:"Mo: Knew I could count on you. The shopkeeper says thanks — and the whole street has heard you are back." },
     { title:"The Station Clock", target:"Northbridge Central", x:2010, y:1582, detail:"Meet railway volunteer Arthur by the old station clock. He has an idea for bringing people together.", reward:130, line:"Arthur: The station used to be the beating heart of this town. Maybe it can be again. Start by showing up." },
-    { title:"Market Day", target:"Market Square", x:1010, y:470, detail:"The traders are short-handed. Visit the market and help get the square ready for the weekend.", reward:140, line:"Market trader: That's the spirit. A town is its people, not the signs over the shops." },
+    { title:"Market Day", target:"Market Square", x:1010, y:495, detail:"The traders are short-handed. Visit the market and help get the square ready for the weekend.", reward:140, line:"Market trader: That's the spirit. A town is its people, not the signs over the shops." },
     { title:"A Greener Northbridge", target:"Victoria Gardens", x:1510, y:970, detail:"The volunteers at Victoria Gardens need another pair of hands. Go and check in with them.", reward:150, line:"Volunteer: Look at this place. A few neighbours, a few hours and a lot of pride. Thank you." },
     { title:"A Lift for Len", target:"Riverside Motors", x:2530, y:2030, detail:"Len at Riverside Motors has been keeping an old community van alive. Drop by and see what he needs.", reward:160, line:"Len: She's not pretty, but she gets there. You've helped more than you know. Take this for the road." },
     { title:"The Last Letter", target:"Northbridge Central", x:2010, y:1582, detail:"One last trip to the station. The community has left something there for you.", reward:250, line:"Arthur: This is from everyone. Northbridge is better with you in it. Welcome home." }
