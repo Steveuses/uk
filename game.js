@@ -161,10 +161,10 @@
     addPoint(2530, 2030, "Riverside Motors", "garage", "MOTs, tyres, repairs and questionable air fresheners.", true);
     addPoint(1115, 500, "Courier Job Board", "job", "The board is covered in local delivery requests. Press F to take one.");
     addPoint(350, 310, "Your Flat", "home", "Your little place on Millbank. It is not much, but it is yours.");
-    addPostcard(1030, 450, "The Copper Kettle");
-    addPostcard(2025, 985, "Northbridge Leisure");
-    addPostcard(2530, 2030, "Riverside Motors");
-    addPostcard(480, 1515, "Canal View Stores");
+    addPostcard(1160, 490, "The Copper Kettle");
+    addPostcard(2125, 900, "Northbridge Leisure");
+    addPostcard(2630, 2115, "Riverside Motors");
+    addPostcard(550, 1430, "Canal View Stores");
     // Bus stops, post boxes, phone boxes and crossings give the streets a UK identity.
     for (const [x, y] of [[760, 630], [1260, 1120], [1760, 1620], [2260, 630], [260, 1620], [1260, 2120]]) {
       props.push({ type: "busstop", x: x - 50, y: y + 62 });
