@@ -161,7 +161,7 @@
     addPoint(2530, 2030, "Riverside Motors", "garage", "MOTs, tyres, repairs and questionable air fresheners.", true);
     addPoint(1115, 500, "Courier Job Board", "job", "The board is covered in local delivery requests. Press F to take one.");
     addPoint(350, 310, "Your Flat", "home", "Your little place on Millbank. It is not much, but it is yours.");
-    addPostcard(1160, 490, "The Copper Kettle");
+    addPostcard(1145, 390, "The Copper Kettle");
     addPostcard(2125, 900, "Northbridge Leisure");
     addPostcard(2630, 2115, "Riverside Motors");
     addPostcard(550, 1430, "Canal View Stores");
