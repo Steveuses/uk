@@ -37,6 +37,7 @@
   const buildings = [], trees = [], blocks = [], props = [], points = [];
   const traffic = [], pedestrians = [], parkedCars = [], trafficLights = [];
   const postcards = [];
+  const skidMarks = [];
   const districtNames = {
     "0,0": "MILLBANK ESTATE", "1,0": "MARKET QUARTER",
     "2,0": "NORTH END", "3,0": "SPORTS VILLAGE",
@@ -203,7 +204,8 @@
       while (isBlocked(x, y, 7) && tries++ < 24) { x = b.x + between(15, b.w - 15); y = b.y + between(15, b.h - 15); }
       if (!isBlocked(x, y, 7)) pedestrians.push({
         x, y, angle: between(0, Math.PI * 2), speed: between(10, 21), turn: between(0, 3),
-        coat: choose(["#b26f52", "#55798c", "#9d9a80", "#77617b", "#d2c9b1", "#384d4d"])
+        coat: choose(["#b26f52", "#55798c", "#9d9a80", "#77617b", "#d2c9b1", "#384d4d"]),
+        vx: 0, vy: 0, down: 0, invulnerable: 0, hitCooldown: 0
       });
     }
   }
@@ -410,6 +412,79 @@
   function angleDifference(from, to) {
     return Math.atan2(Math.sin(to - from), Math.cos(to - from));
   }
+  function localToWorld(vehicle, localX, localY) {
+    const c = Math.cos(vehicle.angle), s = Math.sin(vehicle.angle);
+    return { x: vehicle.x + localX * c - localY * s, y: vehicle.y + localX * s + localY * c };
+  }
+  function addSkidMarks(vehicle, lateralSpeed, forwardSpeed, handbrake, steer) {
+    const slip = Math.abs(lateralSpeed) / Math.max(65, Math.abs(forwardSpeed));
+    const marking = Math.abs(forwardSpeed) > 72 && (slip > .19 || (handbrake && Math.abs(steer) > .14));
+    if (!marking) { vehicle._skidWheels = null; return; }
+    const wheels = [
+      localToWorld(vehicle, -vehicle.w * .34, -vehicle.h * .39),
+      localToWorld(vehicle, -vehicle.w * .34, vehicle.h * .39)
+    ];
+    if (!vehicle._skidWheels) {
+      vehicle._skidWheels = wheels;
+      return;
+    }
+    const opacity = Math.min(.58, .22 + slip * .72 + (handbrake ? .16 : 0));
+    for (let i = 0; i < 2; i++) {
+      const previous = vehicle._skidWheels[i], next = wheels[i];
+      if (Math.hypot(next.x - previous.x, next.y - previous.y) > 1.7) {
+        skidMarks.push({ x1: previous.x, y1: previous.y, x2: next.x, y2: next.y, age: 0, life: 26, opacity });
+      }
+    }
+    vehicle._skidWheels = wheels;
+    if (skidMarks.length > 1500) skidMarks.splice(0, skidMarks.length - 1500);
+  }
+  function updateSkidMarks(dt) {
+    for (let i = skidMarks.length - 1; i >= 0; i--) {
+      skidMarks[i].age += dt;
+      if (skidMarks[i].age >= skidMarks[i].life) skidMarks.splice(i, 1);
+    }
+  }
+  function hitPedestrians(vehicle) {
+    const speed = Math.hypot(vehicle.vx || 0, vehicle.vy || 0);
+    if (speed < 12) return;
+    const c = Math.cos(vehicle.angle), s = Math.sin(vehicle.angle);
+    for (const person of pedestrians) {
+      if (person.invulnerable > 0) continue;
+      const dx = person.x - vehicle.x, dy = person.y - vehicle.y;
+      const localX = dx * c + dy * s, localY = -dx * s + dy * c;
+      if (Math.abs(localX) > vehicle.w * .5 + 5 || Math.abs(localY) > vehicle.h * .5 + 5) continue;
+      let nx = dx, ny = dy, distance = Math.hypot(nx, ny);
+      if (distance < .001) { nx = vehicle.vx; ny = vehicle.vy; distance = Math.hypot(nx, ny) || 1; }
+      nx /= distance; ny /= distance;
+      person.vx = (vehicle.vx || 0) * .62 + nx * 48;
+      person.vy = (vehicle.vy || 0) * .62 + ny * 48;
+      person.down = Math.max(person.down || 0, speed > 105 ? 1.35 : .42);
+      person.invulnerable = 1.5;
+      person.hitCooldown = 1.5;
+      person.angle = Math.atan2(person.vy, person.vx);
+      const push = moveBody(person, nx * 13, ny * 13, 5.5);
+      if (push.hitX) person.vx *= -.18;
+      if (push.hitY) person.vy *= -.18;
+      if (vehicle.own) {
+        toast(speed > 105 ? "Pedestrian knocked aside — take care on the streets." : "You clipped a pedestrian. Watch your speed.");
+      }
+    }
+  }
+  function bumpPlayerIntoPedestrians() {
+    if (player.vehicle) return;
+    for (const person of pedestrians) {
+      const dx = person.x - player.x, dy = person.y - player.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance < 13 && distance > .001 && person.down <= 0) {
+        const nx = dx / distance, ny = dy / distance, push = (13 - distance) * .72;
+        moveBody(person, nx * push, ny * push, 5.5);
+        person.angle = Math.atan2(ny, nx);
+        person.turn = 1.1;
+        player.vx -= nx * 9;
+        player.vy -= ny * 9;
+      }
+    }
+  }
   if (isBlocked(player.x, player.y, 10)) {
     let found = false;
     for (let y = 300; y < 690 && !found; y += 22) for (let x = 335; x < 690; x += 22) {
@@ -546,8 +621,6 @@
         // Turning against your current movement should brake more firmly.
         const against = player.vx * ix + player.vy * iy;
         if (against < 0) { player.vx = damp(player.vx, 2.5, dt); player.vy = damp(player.vy, 2.5, dt); }
-        const targetAngle = Math.atan2(iy, ix);
-        player.angle += angleDifference(player.angle, targetAngle) * Math.min(1, dt * 13);
       } else {
         player.vx = damp(player.vx, 8.5, dt);
         player.vy = damp(player.vy, 8.5, dt);
@@ -558,10 +631,15 @@
       if (footMove.hitX) player.vx = 0;
       if (footMove.hitY) player.vy = 0;
       const footSpeed = Math.hypot(player.vx, player.vy);
-      if (footSpeed > 5) player.walkPhase += footSpeed * dt / 17;
+      if (footSpeed > 5) {
+        player.walkPhase += footSpeed * dt / 17;
+        const targetAngle = Math.atan2(player.vy, player.vx);
+        player.angle += angleDifference(player.angle, targetAngle) * (1 - Math.exp(-14 * dt));
+      }
       player.movingSpeed = footSpeed;
+      bumpPlayerIntoPedestrians();
     } else {
-      // VEHICLES: longitudinal engine force, braking, lateral grip and speed-based steering.
+      // VEHICLES: separate front steering, rear grip and handbrake-induced oversteer.
       const v = player.vehicle;
       const isBus = v.kind === "bus", isVan = v.kind === "van";
       const headingX = Math.cos(v.angle), headingY = Math.sin(v.angle);
@@ -569,6 +647,7 @@
       let lateralSpeed = -(v.vx || 0) * headingY + (v.vy || 0) * headingX;
       const throttle = (down("w", "arrowup") ? 1 : 0) - (down("s", "arrowdown") ? 1 : 0);
       const steer = (down("d", "arrowright") ? 1 : 0) - (down("a", "arrowleft") ? 1 : 0);
+      const handbrake = down(" ");
       const baseMax = isBus ? 315 : isVan ? 370 : 425;
       const maxSpeed = (baseMax + (v.own ? engineLevel * 55 : 0)) * (v.own && carHealth < 30 ? .65 : 1);
 
@@ -582,20 +661,28 @@
         forwardSpeed = damp(forwardSpeed, .42, dt);
       }
 
-      if (down(" ")) {
-        forwardSpeed = Math.abs(forwardSpeed) < 14 ? 0 : forwardSpeed - Math.sign(forwardSpeed) * 900 * dt;
-        lateralSpeed = damp(lateralSpeed, 8.5, dt);
+      const wetGrip = rain ? .68 : 1;
+      if (handbrake) {
+        // The rear axle lets go: speed is scrubbed gently while the car can swing wide.
+        forwardSpeed = Math.abs(forwardSpeed) < 12 ? 0 : forwardSpeed - Math.sign(forwardSpeed) * 285 * dt;
+        lateralSpeed = damp(lateralSpeed, isBus ? 1.35 : isVan ? .95 : .72, dt);
       } else {
-        // Tyres resist sideways drift; vans and buses carry a little more weight.
-        lateralSpeed = damp(lateralSpeed, isBus ? 2.4 : isVan ? 3.7 : 4.8, dt);
+        lateralSpeed = damp(lateralSpeed, (isBus ? 6.4 : isVan ? 7.7 : 9.1) * wetGrip, dt);
       }
 
-      const speedFactor = Math.min(1, Math.abs(forwardSpeed) / 95);
-      const steerRate = isBus ? 1.05 : isVan ? 1.38 : 1.65;
+      const speedFactor = Math.min(1, Math.abs(forwardSpeed) / 115);
+      const steerRate = isBus ? .78 : isVan ? 1.2 : 1.58;
       if (Math.abs(forwardSpeed) > 3) {
-        v.angle += steer * steerRate * (.18 + .82 * speedFactor) * dt * Math.sign(forwardSpeed);
+        const yaw = steer * steerRate * (.12 + .88 * speedFactor) * Math.sign(forwardSpeed);
+        v.angle += yaw * (handbrake ? 1.2 : 1) * dt;
+        // A locked rear axle creates a controllable outward slide through a corner.
+        if (handbrake && Math.abs(steer) > .05) {
+          lateralSpeed += -steer * Math.abs(forwardSpeed) * (isBus ? .27 : isVan ? .48 : .62) * speedFactor * dt;
+        } else if (rain && Math.abs(steer) > .05) {
+          lateralSpeed += -steer * Math.abs(forwardSpeed) * .045 * speedFactor * dt;
+        }
       }
-
+      v.steerVisual = steer;
       const hx = Math.cos(v.angle), hy = Math.sin(v.angle);
       v.vx = hx * forwardSpeed - hy * lateralSpeed;
       v.vy = hy * forwardSpeed + hx * lateralSpeed;
@@ -605,8 +692,6 @@
       const vehicleMove = moveBody(v, v.vx * dt, v.vy * dt, radius);
       if (vehicleMove.hitX || vehicleMove.hitY) {
         const impact = Math.abs(forwardSpeed);
-        // Remove only the velocity pointing into the obstacle so the vehicle can
-        // keep rolling along the kerb or wall instead of being abruptly stopped.
         if (vehicleMove.hitX) v.vx = 0;
         if (vehicleMove.hitY) v.vy = 0;
         if (v.own && impact > 70 && (v.impactCooldown || 0) <= 0) {
@@ -616,7 +701,6 @@
         }
       }
       v.impactCooldown = Math.max(0, (v.impactCooldown || 0) - dt);
-      // Soft vehicle-to-vehicle collisions transfer momentum instead of teleporting cars.
       for (const other of traffic) {
         if (other === v) continue;
         const minDistance = (v.kind === "bus" ? 31 : 25);
@@ -632,7 +716,12 @@
         }
       }
       const forwardNow = v.vx * Math.cos(v.angle) + v.vy * Math.sin(v.angle);
+      const lateralNow = -v.vx * Math.sin(v.angle) + v.vy * Math.cos(v.angle);
       v.speed = forwardNow;
+      if (v === player.vehicle) {
+        addSkidMarks(v, lateralNow, forwardNow, handbrake, steer);
+        hitPedestrians(v);
+      }
       player.x = v.x; player.y = v.y; player.angle = v.angle;
     }
 
@@ -656,8 +745,20 @@
       }
     }
 
-    // Pedestrians now use the same collision-safe wall sliding as the player.
+    // Pedestrians react to contact, tumble briefly, then get back on their feet.
     for (const person of pedestrians) {
+      person.invulnerable = Math.max(0, (person.invulnerable || 0) - dt);
+      person.hitCooldown = Math.max(0, (person.hitCooldown || 0) - dt);
+      if (person.down > 0) {
+        person.down = Math.max(0, person.down - dt);
+        const knocked = moveBody(person, person.vx * dt, person.vy * dt, 5.5);
+        if (knocked.hitX) person.vx *= -.2;
+        if (knocked.hitY) person.vy *= -.2;
+        person.vx = damp(person.vx, 3.2, dt);
+        person.vy = damp(person.vy, 3.2, dt);
+        if (person.down === 0) { person.vx = 0; person.vy = 0; person.turn = .5; }
+        continue;
+      }
       person.turn -= dt;
       if (person.turn <= 0) { person.angle += between(-1.1, 1.1); person.turn = between(1.4, 4); }
       const moveX = Math.cos(person.angle) * person.speed * dt;
@@ -668,6 +769,7 @@
         person.turn = between(.5, 1.2);
       }
     }
+    updateSkidMarks(dt);
 
     // A spring camera with a gentle look-ahead removes the old hard follow / lag wobble.
     const follow = player.vehicle || player;
@@ -846,6 +948,21 @@
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle); ctx.fillStyle = "#3c4644"; ctx.beginPath(); ctx.moveTo(-39, -8); ctx.lineTo(30, -8); ctx.lineTo(40, 0); ctx.lineTo(30, 8); ctx.lineTo(-39, 8); ctx.closePath(); ctx.fill(); ctx.fillStyle = "#9b473c"; ctx.fillRect(-15, -5, 27, 10); ctx.restore();
     }
   }
+  function drawSkidMarks() {
+    if (!skidMarks.length) return;
+    ctx.save();
+    ctx.lineCap = "round";
+    for (const mark of skidMarks) {
+      const fade = Math.max(0, 1 - mark.age / mark.life);
+      ctx.strokeStyle = "rgba(22,27,27," + (mark.opacity * fade) + ")";
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(mark.x1, mark.y1);
+      ctx.lineTo(mark.x2, mark.y2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   function drawCar(v) {
     ctx.save(); ctx.translate(v.x, v.y); ctx.rotate(v.angle);
     const w = v.w, h = v.h;
@@ -857,49 +974,72 @@
     ctx.fillStyle = "#819c9e"; ctx.fillRect(-w * .1, h * .08, w * .29, h * .27);
     ctx.fillStyle = "#f3e6bc"; ctx.fillRect(w / 2 - 4, -h * .34, 3, 4); ctx.fillRect(w / 2 - 4, h * .14, 3, 4);
     ctx.fillStyle = "#ba4438"; ctx.fillRect(-w / 2 + 1, -h * .34, 3, 4); ctx.fillRect(-w / 2 + 1, h * .14, 3, 4);
-    ctx.fillStyle = "#23292b"; ctx.fillRect(-w * .31, -h / 2 - 1, 8, 3); ctx.fillRect(w * .15, -h / 2 - 1, 8, 3); ctx.fillRect(-w * .31, h / 2 - 2, 8, 3); ctx.fillRect(w * .15, h / 2 - 2, 8, 3);
+    ctx.fillStyle = "#23292b";
+    ctx.fillRect(-w * .34, -h / 2 - 1, 8, 4); ctx.fillRect(-w * .34, h / 2 - 3, 8, 4);
+    ctx.save();
+    ctx.translate(w * .29, -h * .43); ctx.rotate((v.steerVisual || 0) * .34); ctx.fillRect(-4, -2, 8, 4);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(w * .29, h * .43); ctx.rotate((v.steerVisual || 0) * .34); ctx.fillRect(-4, -2, 8, 4);
+    ctx.restore();
     if (v.kind === "bus") { ctx.fillStyle = "#d4d3bd"; ctx.fillRect(-w * .38, -h * .32, w * .68, 4); ctx.fillStyle = "#e0d8bf"; ctx.font = "900 6px system-ui"; ctx.fillText("NORTHBRIDGE", -w * .34, 2); }
     ctx.restore();
   }
   function drawPedestrian(p) {
-    ctx.fillStyle = "#0004"; ctx.beginPath(); ctx.ellipse(p.x + 2, p.y + 4, 5, 3, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = p.coat; roundedRect(ctx, p.x - 4, p.y - 2, 8, 9, 3); ctx.fill();
-    ctx.fillStyle = "#d5ac8b"; ctx.beginPath(); ctx.arc(p.x, p.y - 5, 3.5, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = "#263538"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(p.x - 2, p.y + 6); ctx.lineTo(p.x - 3, p.y + 10); ctx.moveTo(p.x + 2, p.y + 6); ctx.lineTo(p.x + 3, p.y + 10); ctx.stroke();
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    if (p.down > 0) {
+      ctx.rotate(p.angle || 0);
+      ctx.fillStyle = "#0004"; ctx.beginPath(); ctx.ellipse(1, 4, 9, 4, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = p.coat; roundedRect(ctx, -6, -3, 13, 6, 3); ctx.fill();
+      ctx.fillStyle = "#d5ac8b"; ctx.beginPath(); ctx.arc(8, 0, 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      return;
+    }
+    ctx.fillStyle = "#0004"; ctx.beginPath(); ctx.ellipse(1, 4, 5, 3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.rotate(p.angle + Math.PI / 2);
+    const stride = Math.sin(elapsed * 7 + p.x * .03) * 1.2;
+    ctx.strokeStyle = "#263538"; ctx.lineWidth = 2; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(-2, 5); ctx.lineTo(-3 - stride, 10); ctx.moveTo(2, 5); ctx.lineTo(3 + stride, 10); ctx.stroke();
+    ctx.fillStyle = p.coat; roundedRect(ctx, -4, -2, 8, 9, 3); ctx.fill();
+    ctx.fillStyle = "#d5ac8b"; ctx.beginPath(); ctx.arc(0, -5, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
   }
   function drawPlayer() {
     if (player.vehicle) return;
     const speed = Math.hypot(player.vx, player.vy);
     const moving = speed > 5;
-    const gait = moving ? Math.sin(player.walkPhase) : Math.sin(elapsed * 1.8) * .06;
-    const bob = moving ? Math.abs(Math.sin(player.walkPhase * 2)) * 1.1 : 0;
+    const gait = moving ? Math.sin(player.walkPhase) : Math.sin(elapsed * 1.8) * .04;
+    const bob = moving ? Math.abs(Math.sin(player.walkPhase * 2)) * .8 : 0;
     ctx.save();
     ctx.translate(player.x, player.y + bob);
-    ctx.rotate(player.angle + Math.PI / 2);
-    // Soft contact shadow, feet, jacket and head remain legible at a glance.
+    // Keep the ground shadow world-aligned; only the character rotates.
     ctx.fillStyle = "#0005";
-    ctx.beginPath(); ctx.ellipse(1, 5, 9, 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(1, 5, 8.5, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.rotate(player.angle + Math.PI / 2);
     ctx.lineCap = "round";
-    ctx.strokeStyle = "#24363a"; ctx.lineWidth = 3;
+    // Feet and legs swing opposite each other, with arms counter-swinging.
+    ctx.strokeStyle = "#25343a"; ctx.lineWidth = 3.2;
     ctx.beginPath();
-    ctx.moveTo(-3, 3); ctx.lineTo(-3 + gait * 2.5, 9);
-    ctx.moveTo(3, 3); ctx.lineTo(3 - gait * 2.5, 9);
+    ctx.moveTo(-3, 3); ctx.lineTo(-3 + gait * 3.2, 10);
+    ctx.moveTo(3, 3); ctx.lineTo(3 - gait * 3.2, 10);
     ctx.stroke();
     ctx.strokeStyle = "#d9ad8b"; ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(-6, -3); ctx.lineTo(-7 - gait * 1.6, 1);
-    ctx.moveTo(6, -3); ctx.lineTo(7 + gait * 1.6, 1);
+    ctx.moveTo(-6, -3); ctx.lineTo(-7 - gait * 2, 2);
+    ctx.moveTo(6, -3); ctx.lineTo(7 + gait * 2, 2);
     ctx.stroke();
-    ctx.fillStyle = "#e2e9d9";
-    roundedRect(ctx, -6, -7, 12, 14, 4); ctx.fill();
-    ctx.fillStyle = "#a8bcae";
-    roundedRect(ctx, -5, -5, 10, 8, 3); ctx.fill();
+    ctx.fillStyle = "#17272b";
+    roundedRect(ctx, -6.5, -7, 13, 14, 4); ctx.fill();
+    ctx.fillStyle = "#6b8e7b";
+    roundedRect(ctx, -5.5, -8, 11, 13, 4); ctx.fill();
     ctx.fillStyle = "#d9ad8b";
-    ctx.beginPath(); ctx.arc(0, -8, 4.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -8.5, 4.2, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#594334";
-    ctx.beginPath(); ctx.arc(0, -10, 4, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -10.2, 4, Math.PI, Math.PI * 2); ctx.fill();
+    // A small face mark always sits on the forward edge of the head.
     ctx.fillStyle = "#25363b";
-    ctx.fillRect(2, -8, 2, 1.5);
+    ctx.fillRect(1.8, -9, 2, 1.5);
     ctx.restore();
   }
   function drawTrafficLights() {
@@ -1001,6 +1141,7 @@
     ctx.save();
     ctx.translate(-Math.round(camera.x), -Math.round(camera.y));
     drawGround();
+    drawSkidMarks();
     const night = Math.max(0, Math.min(.52, gameHour < 6 ? .52 - gameHour * .065 : gameHour > 19 ? (gameHour - 19) * .1 : 0));
     for (const b of buildings) if (b.x > camera.x - 170 && b.x < camera.x + width + 170 && b.y > camera.y - 170 && b.y < camera.y + height + 170) drawBuilding(b);
     for (const t of trees) if (t.x > camera.x - 30 && t.x < camera.x + width + 30 && t.y > camera.y - 30 && t.y < camera.y + height + 30) drawTree(t);
