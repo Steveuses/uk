@@ -418,7 +418,7 @@
   }
   function addSkidMarks(vehicle, lateralSpeed, forwardSpeed, handbrake, steer) {
     const slip = Math.abs(lateralSpeed) / Math.max(65, Math.abs(forwardSpeed));
-    const marking = Math.abs(forwardSpeed) > 72 && (slip > .19 || (handbrake && Math.abs(steer) > .14));
+    const marking = Math.abs(forwardSpeed) > 60 && (slip > .13 || handbrake);
     if (!marking) { vehicle._skidWheels = null; return; }
     const wheels = [
       localToWorld(vehicle, -vehicle.w * .34, -vehicle.h * .39),
@@ -456,15 +456,18 @@
       let nx = dx, ny = dy, distance = Math.hypot(nx, ny);
       if (distance < .001) { nx = vehicle.vx; ny = vehicle.vy; distance = Math.hypot(nx, ny) || 1; }
       nx /= distance; ny /= distance;
-      person.vx = (vehicle.vx || 0) * .62 + nx * 48;
-      person.vy = (vehicle.vy || 0) * .62 + ny * 48;
-      person.down = Math.max(person.down || 0, speed > 105 ? 1.35 : .42);
+      person.vx = (vehicle.vx || 0) * .55 + nx * 58;
+      person.vy = (vehicle.vy || 0) * .55 + ny * 58;
+      person.down = Math.max(person.down || 0, speed > 105 ? 1.5 : .62);
       person.invulnerable = 1.5;
       person.hitCooldown = 1.5;
       person.angle = Math.atan2(person.vy, person.vx);
-      const push = moveBody(person, nx * 13, ny * 13, 5.5);
+      // Clear the full body of the vehicle so the NPC does not remain trapped under it.
+      const push = moveBody(person, nx * 25, ny * 25, 5.5);
       if (push.hitX) person.vx *= -.18;
       if (push.hitY) person.vy *= -.18;
+      vehicle.vx *= .985;
+      vehicle.vy *= .985;
       if (vehicle.own) {
         toast(speed > 105 ? "Pedestrian knocked aside — take care on the streets." : "You clipped a pedestrian. Watch your speed.");
       }
@@ -631,10 +634,11 @@
       if (footMove.hitX) player.vx = 0;
       if (footMove.hitY) player.vy = 0;
       const footSpeed = Math.hypot(player.vx, player.vy);
-      if (footSpeed > 5) {
-        player.walkPhase += footSpeed * dt / 17;
-        const targetAngle = Math.atan2(player.vy, player.vx);
-        player.angle += angleDifference(player.angle, targetAngle) * (1 - Math.exp(-14 * dt));
+      if (footSpeed > 5) player.walkPhase += footSpeed * dt / 17;
+      if (moving) {
+        // Face the direction the player is asking to go, not residual sliding momentum.
+        const targetAngle = Math.atan2(iy, ix);
+        player.angle += angleDifference(player.angle, targetAngle) * (1 - Math.exp(-18 * dt));
       }
       player.movingSpeed = footSpeed;
       bumpPlayerIntoPedestrians();
@@ -667,11 +671,14 @@
         forwardSpeed = Math.abs(forwardSpeed) < 12 ? 0 : forwardSpeed - Math.sign(forwardSpeed) * 285 * dt;
         lateralSpeed = damp(lateralSpeed, isBus ? 1.35 : isVan ? .95 : .72, dt);
       } else {
-        lateralSpeed = damp(lateralSpeed, (isBus ? 6.4 : isVan ? 7.7 : 9.1) * wetGrip, dt);
+        lateralSpeed = damp(lateralSpeed, (isBus ? 5.8 : isVan ? 4.6 : 3.8) * wetGrip, dt);
       }
 
       const speedFactor = Math.min(1, Math.abs(forwardSpeed) / 115);
       const steerRate = isBus ? .78 : isVan ? 1.2 : 1.58;
+      if (!handbrake && Math.abs(steer) > .05 && Math.abs(forwardSpeed) > 80) {
+        lateralSpeed += -steer * Math.abs(forwardSpeed) * (rain ? .22 : .13) * speedFactor * dt;
+      }
       if (Math.abs(forwardSpeed) > 3) {
         const yaw = steer * steerRate * (.12 + .88 * speedFactor) * Math.sign(forwardSpeed);
         v.angle += yaw * (handbrake ? 1.2 : 1) * dt;
@@ -1037,9 +1044,9 @@
     ctx.beginPath(); ctx.arc(0, -8.5, 4.2, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#594334";
     ctx.beginPath(); ctx.arc(0, -10.2, 4, Math.PI, Math.PI * 2); ctx.fill();
-    // A small face mark always sits on the forward edge of the head.
+    // Eyes/nose sit on the leading edge of the head, making facing direction readable.
     ctx.fillStyle = "#25363b";
-    ctx.fillRect(1.8, -9, 2, 1.5);
+    ctx.fillRect(-1, -11.3, 2, 1.5);
     ctx.restore();
   }
   function drawTrafficLights() {
