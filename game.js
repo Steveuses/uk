@@ -435,10 +435,10 @@
   function interact(){
     const p=player.vehicle||player;
     if(mission&&Math.hypot(mission.x-p.x,mission.y-p.y)<108){cash+=150;deliveries++;reputation++;toast("Parcel delivered. +£150. Nice one.");mission=null;save();playSound(820,.14);return;}
-    const card=postcards.find(c=>!c.found&&Math.hypot(c.x-p.x,c.y-p.y)<56);
-    if(card){card.found=true;cash+=35;reputation++;toast("Postcard collected: "+card.name+". +£35");save();playSound(920,.13);return;}
     const chapter=currentCampaign();
     if(chapter&&Math.hypot(chapter.x-p.x,chapter.y-p.y)<115){finishCampaignStep();return;}
+    const card=postcards.find(c=>!c.found&&Math.hypot(c.x-p.x,c.y-p.y)<56);
+    if(card){card.found=true;cash+=35;reputation++;toast("Postcard collected: "+card.name+". +£35");save();playSound(920,.13);return;}
     const point=nearestPoint(p.x,p.y,112);
     if(!point){toast("Nothing to interact with here. Have a look around.");return;}
     if(point.kind==="job"){if(mission){toast("Finish your current delivery first.");return;}mission=choose(points.filter(q=>q.delivery));toast("Parcel collected. Deliver it to "+mission.name+" for £150.");playSound(560,.08);return;}
