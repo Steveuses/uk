@@ -1,54 +1,90 @@
-# Northbridge — UK City Free Roam
+# NORTHBRIDGE — The City Is Yours
 
-A small, self-contained open-world sandbox set in a fictional British city. It is built from scratch with Canvas 2D and vanilla JavaScript: no frameworks, no asset downloads, no build step and no dependencies.
+**A complete, self-contained 2D open-world UK city sandbox.** This is a finished small indie-style browser game with a beginning, seven story chapters, a proper ending and a continuing free-roam mode. The city, people, buildings, vehicles, interiors and UI are drawn by the game itself.
 
-## Play it
+## Download and play
 
-**Quickest:** download the repository ZIP, extract it, then open `index.html` in a modern desktop browser (Chrome, Edge, Firefox or Safari).
+**[Download Northbridge (ZIP)](https://github.com/Steveuses/uk/archive/refs/heads/main.zip)**
 
-[Download the latest game ZIP](https://github.com/Steveuses/uk/archive/refs/heads/main.zip)
+1. Download the ZIP above.
+2. Extract the folder anywhere.
+3. Open `index.html` in a modern desktop browser.
+4. Press **Enter Northbridge**.
 
-You can also clone it:
+No installer, game engine, build tools, external assets or internet connection are required after downloading.
 
-```bash
-git clone https://github.com/Steveuses/uk.git
-cd uk
-```
+### Optional local server
 
-For a local web server, run:
+From the extracted folder, run:
 
 ```bash
 python -m http.server 8000
 ```
 
-Then open http://localhost:8000.
+Then visit http://localhost:8000.
+
+## Game features
+
+### A complete story
+Seven connected chapters take you through Northbridge and introduce its residents: Mo at the Copper Kettle, Arthur at the station, the market traders, the Victoria Gardens volunteers and Len at Riverside Motors. Complete the final chapter to reach the story ending. After the ending screen, continue playing in open free roam.
+
+### Open city
+Explore a hand-built 20-block town with distinct neighbourhoods and landmarks: Millbank Estate, Market Quarter, Old Town, Victoria Gardens, Canal Side, The High Street, Central Station, Riverside and the industrial quarter. The city has a minimap, street names, shops, parks, a canal, sports ground, railway station and market.
+
+### Vehicles and driving
+Walk or drive around town. Enter your blue hatchback, borrow traffic vehicles, take the wheel of vans and buses, use the handbrake, and drive on the left. Collisions damage your own vehicle. Riverside Motors can repair it, upgrade the engine twice, respray it or convert it to a delivery van.
+
+### Enterable locations
+Visit your flat, The Copper Kettle café, Canal View Stores, Riverside Motors and Northbridge Leisure. Each interior has its own illustrated room and useful actions: rest, save, buy refreshments, repair, tune, respray, convert your vehicle or play the arcade prize challenge.
+
+### Things to do
+- Complete repeatable courier jobs for **£150** each.
+- Find the hidden Northbridge postcards for **£35** each.
+- Build reputation by helping people and discovering the city.
+- Earn and spend cash on refreshments, repairs and upgrades.
+- Watch the time pass, explore after dark and toggle rain when you fancy a change.
+
+### World life and visuals
+The city features moving traffic, buses, vans, pedestrians, traffic lights, road crossings, double-yellow kerb lines, bus stops, red telephone and post boxes, street lamps, benches, bins, detailed rooftops, a day/night cycle, rain effects and layered lighting.
+
+### Save system
+Progress is saved automatically every 30 seconds, when completing activities, when pausing and when leaving the page. The save includes your location, cash, story chapter, reputation, completed deliveries, collected postcards, car condition and vehicle upgrades. The save lives in your browser's local storage on that device.
 
 ## Controls
 
-| Input | Action |
+| Key | Action |
 | --- | --- |
-| W / A / S / D or arrow keys | Walk or drive |
+| W / A / S / D or arrow keys | Walk / drive |
 | Shift | Sprint on foot |
-| E | Enter or leave a nearby vehicle |
-| F | Interact, collect a postcard or deliver a parcel |
+| E | Enter / leave a vehicle; leave an interior |
+| F | Interact, talk, collect, deliver or enter a location |
 | Space | Handbrake |
+| M | City map |
+| J | Journal and progress |
+| H | Field guide |
 | R | Toggle rain |
-| H | Show controls reminder |
-| Esc | Pause |
+| Esc | Pause / close a panel |
 
-Touch controls appear on devices with a touchscreen.
+Touch controls appear automatically on supported touchscreen devices.
 
-## What is in the game
+## Tips
 
-- A hand-built, multi-district UK town with a high street, market, Victorian park, canal, railway station, estate, sports ground and industrial quarter.
-- Left-hand traffic, buses, vans, traffic lights, zebra crossings, double-yellow kerb lines and bus stops.
-- Pedestrians, street furniture, red telephone boxes, post boxes, shopfronts and roof details.
-- Free roaming on foot or in a vehicle, a minimap, day/night lighting and optional rain.
-- Courier jobs paying £150, collectible city postcards paying £35, and automatic local save data.
+- Follow the pale star marker for the main story.
+- Green markers identify courier job boards.
+- Gold rings mark collectible postcards.
+- Park near a door and press **F** to enter a business.
+- Your flat is a safe place to rest and save.
+- If your car takes too much damage, visit Riverside Motors.
 
-## Project files
+## Files
 
-- `index.html` — launch screen, HUD and styling.
-- `game.js` — world generation, rendering, vehicle physics, traffic, pedestrians, activities and save system.
+- `index.html` — game launch screen, HUD and styling.
+- `game.js` — city generation, rendering, controls, traffic, pedestrians, campaign, interiors, economy and saving.
+- `README.md` — this guide.
+- `.nojekyll` — static-hosting compatibility.
 
-Everything is fictional and procedurally drawn. There are no external assets or third-party libraries.
+## Technical notes
+
+Built with HTML, CSS and vanilla JavaScript using the Canvas 2D API. No third-party libraries or external art/audio files are used. Everything runs locally in the browser.
+
+**Northbridge is fictional.** It is an original stylised top-down game, not a 3D simulation or a recreation of a specific real UK city.
