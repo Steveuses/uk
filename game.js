@@ -19,7 +19,7 @@
   const roadX = [260, 760, 1260, 1760, 2260, 2760];
   const roadY = [220, 720, 1220, 1720, 2220];
   let width = innerWidth, height = innerHeight, dpr = 1;
-  const camera = { x: 0, y: 0 };
+  const camera = { x: 0, y: 0, vx: 0, vy: 0 };
   function resize() {
     width = innerWidth; height = innerHeight;
     dpr = Math.min(devicePixelRatio || 1, 2);
@@ -175,8 +175,8 @@
   }
   buildCity();
 
-  const player = { x: 340, y: 300, angle: 0, vehicle: null, stamina: 100 };
-  const ownCar = { x: 420, y: 300, angle: -Math.PI / 2, speed: 0, color: "#4d9ac6", kind: "hatchback", w: 41, h: 22, own: true, stopped: 0 };
+  const player = { x: 340, y: 300, angle: 0, vehicle: null, stamina: 100, vx: 0, vy: 0, walkPhase: 0 };
+  const ownCar = { x: 420, y: 300, angle: -Math.PI / 2, speed: 0, vx: 0, vy: 0, impactCooldown: 0, color: "#4d9ac6", kind: "hatchback", w: 41, h: 22, own: true, stopped: 0 };
   function spawnTraffic() {
     const paint = ["#d6d1c3", "#9b4c42", "#496d82", "#c8ad6e", "#777c78", "#34434a", "#aeb5ae", "#5d8065", "#e2e0d7"];
     for (let i = 0; i < 30; i++) {
@@ -359,11 +359,56 @@
   function circleRect(x, y, radius, b) {
     return x + radius > b.x && x - radius < b.x + b.w && y + radius > b.y && y - radius < b.y + b.h;
   }
+  // Exact circle-vs-box tests avoid the old square hitbox snagging on corners.
+  function circleHitsBox(x, y, radius, box) {
+    const px = Math.max(box.x, Math.min(x, box.x + box.w));
+    const py = Math.max(box.y, Math.min(y, box.y + box.h));
+    const dx = x - px, dy = y - py;
+    return dx * dx + dy * dy < radius * radius;
+  }
   function isBlocked(x, y, radius) {
     if (x < radius || y < radius || x > WORLD.w - radius || y > WORLD.h - radius) return true;
-    for (const b of buildings) if (circleRect(x, y, radius, b)) return true;
-    for (const t of trees) if (Math.hypot(x - t.x, y - t.y) < t.s * 11 + radius * .55) return true;
+    for (const b of buildings) if (circleHitsBox(x, y, radius, b)) return true;
+    for (const t of trees) {
+      const r = t.s * 9 + radius;
+      const dx = x - t.x, dy = y - t.y;
+      if (dx * dx + dy * dy < r * r) return true;
+    }
     return false;
+  }
+  // Swept movement in small steps prevents tunnelling through thin obstacles.
+  // When one axis is blocked, the other is still allowed, giving natural wall sliding.
+  function moveBody(body, dx, dy, radius) {
+    const distance = Math.hypot(dx, dy);
+    if (distance < .0001) return { hitX: false, hitY: false };
+    const steps = Math.max(1, Math.ceil(distance / 4));
+    const sx = dx / steps, sy = dy / steps;
+    let hitX = false, hitY = false;
+    for (let i = 0; i < steps; i++) {
+      const nx = body.x + sx, ny = body.y + sy;
+      if (!isBlocked(nx, ny, radius)) {
+        body.x = nx; body.y = ny;
+        continue;
+      }
+      let moved = false;
+      if (Math.abs(sx) > .0001 && !isBlocked(nx, body.y, radius)) {
+        body.x = nx; moved = true;
+      } else if (Math.abs(sx) > .0001) hitX = true;
+      if (Math.abs(sy) > .0001 && !isBlocked(body.x, ny, radius)) {
+        body.y = ny; moved = true;
+      } else if (Math.abs(sy) > .0001) hitY = true;
+      if (!moved) { hitX = true; hitY = true; }
+    }
+    return { hitX, hitY };
+  }
+  function damp(value, amount, dt) { return value * Math.exp(-amount * dt); }
+  function clampMagnitude(x, y, maximum) {
+    const length = Math.hypot(x, y);
+    if (length > maximum && length > 0) return { x: x / length * maximum, y: y / length * maximum };
+    return { x, y };
+  }
+  function angleDifference(from, to) {
+    return Math.atan2(Math.sin(to - from), Math.cos(to - from));
   }
   if (isBlocked(player.x, player.y, 10)) {
     let found = false;
@@ -387,9 +432,13 @@
   function toggleVehicle() {
     if (player.vehicle) {
       const v = player.vehicle;
-      let x = v.x - Math.sin(v.angle) * 34, y = v.y + Math.cos(v.angle) * 34;
-      if (isBlocked(x, y, 12)) { x = v.x + Math.sin(v.angle) * 34; y = v.y - Math.cos(v.angle) * 34; }
-      player.x = x; player.y = y; player.angle = v.angle; player.vehicle = null;
+      if (Math.abs(v.speed || 0) > 28) { toast("Slow down before getting out."); return; }
+      let x = v.x - Math.sin(v.angle) * 35, y = v.y + Math.cos(v.angle) * 35;
+      if (isBlocked(x, y, 11)) { x = v.x + Math.sin(v.angle) * 35; y = v.y - Math.cos(v.angle) * 35; }
+      if (isBlocked(x, y, 11)) { toast("There's no safe space to get out here."); return; }
+      player.x = x; player.y = y; player.angle = v.angle;
+      player.vx = 0; player.vy = 0; player.vehicle = null;
+      v.vx = 0; v.vy = 0; v.speed = 0;
       toast("Back on foot. Explore the streets.");
       save();
       return;
@@ -400,7 +449,10 @@
       if (d < distance) { nearest = v; distance = d; }
     }
     if (nearest) {
-      if (!nearest.own) nearest.stopped = 999;
+      if (!nearest.own) { nearest.stopped = 999; nearest.speed = 0; }
+      nearest.vx = 0; nearest.vy = 0; nearest.speed = 0;
+      nearest.impactCooldown = 0;
+      player.vx = 0; player.vy = 0;
       player.vehicle = nearest;
       toast(nearest.kind === "bus" ? "You have the bus. Big responsibility." : "You're in the car. Remember, we drive on the left.");
     } else toast("No vehicle close enough. Find your blue hatchback.");
@@ -462,43 +514,126 @@
   function update(dt) {
     elapsed += dt;
     gameHour = (gameHour + dt * .045) % 24;
-    const traveller=player.vehicle||player,districtNow=districtAt(traveller.x,traveller.y);
-    if(!visitedDistricts.has(districtNow)){const first=visitedDistricts.size===0;visitedDistricts.add(districtNow);if(!first){cash+=25;reputation++;toast("District discovered: "+districtNow+" · +£25");}save();}
+    const traveller = player.vehicle || player;
+    const districtNow = districtAt(traveller.x, traveller.y);
+    if (!visitedDistricts.has(districtNow)) {
+      const first = visitedDistricts.size === 0;
+      visitedDistricts.add(districtNow);
+      if (!first) { cash += 25; reputation++; toast("District discovered: " + districtNow + " · +£25"); }
+      save();
+    }
+
+    // ON FOOT: acceleration, momentum, braking, smooth facing and wall sliding.
     if (!player.vehicle) {
-      let dx = (down("d", "arrowright") ? 1 : 0) - (down("a", "arrowleft") ? 1 : 0);
-      let dy = (down("s", "arrowdown") ? 1 : 0) - (down("w", "arrowup") ? 1 : 0);
-      const moving = dx !== 0 || dy !== 0;
+      let ix = (down("d", "arrowright") ? 1 : 0) - (down("a", "arrowleft") ? 1 : 0);
+      let iy = (down("s", "arrowdown") ? 1 : 0) - (down("w", "arrowup") ? 1 : 0);
+      const inputLength = Math.hypot(ix, iy);
+      const moving = inputLength > .001;
+      if (moving) { ix /= inputLength; iy /= inputLength; }
+
+      const sprinting = moving && down("shift") && player.stamina > 1;
+      const maxWalk = sprinting ? 226 : 154;
+      const accel = sprinting ? 1320 : 1180;
+      if (sprinting) player.stamina = Math.max(0, player.stamina - 23 * dt);
+      else player.stamina = Math.min(100, player.stamina + (moving ? 13 : 22) * dt);
+
       if (moving) {
-        const len = Math.hypot(dx, dy); dx /= len; dy /= len;
-        const sprinting = down("shift") && player.stamina > 1;
-        const speed = sprinting ? 292 : 188;
-        if (sprinting) player.stamina = Math.max(0, player.stamina - 28 * dt);
-        else player.stamina = Math.min(100, player.stamina + 19 * dt);
-        const nx = player.x + dx * speed * dt, ny = player.y + dy * speed * dt;
-        if (!isBlocked(nx, player.y, 10)) player.x = nx;
-        if (!isBlocked(player.x, ny, 10)) player.y = ny;
-        player.angle = Math.atan2(dy, dx);
-      } else player.stamina = Math.min(100, player.stamina + 24 * dt);
+        // Build speed progressively rather than snapping straight to the input vector.
+        player.vx += ix * accel * dt;
+        player.vy += iy * accel * dt;
+        const velocity = clampMagnitude(player.vx, player.vy, maxWalk);
+        player.vx = velocity.x; player.vy = velocity.y;
+        // Turning against your current movement should brake more firmly.
+        const against = player.vx * ix + player.vy * iy;
+        if (against < 0) { player.vx = damp(player.vx, 2.5, dt); player.vy = damp(player.vy, 2.5, dt); }
+        const targetAngle = Math.atan2(iy, ix);
+        player.angle += angleDifference(player.angle, targetAngle) * Math.min(1, dt * 13);
+      } else {
+        player.vx = damp(player.vx, 8.5, dt);
+        player.vy = damp(player.vy, 8.5, dt);
+        if (Math.hypot(player.vx, player.vy) < 2) { player.vx = 0; player.vy = 0; }
+      }
+
+      const footMove = moveBody(player, player.vx * dt, player.vy * dt, 8.5);
+      if (footMove.hitX) player.vx = 0;
+      if (footMove.hitY) player.vy = 0;
+      const footSpeed = Math.hypot(player.vx, player.vy);
+      if (footSpeed > 5) player.walkPhase += footSpeed * dt / 17;
+      player.movingSpeed = footSpeed;
     } else {
+      // VEHICLES: longitudinal engine force, braking, lateral grip and speed-based steering.
       const v = player.vehicle;
-      const accel = down("w", "arrowup") ? (v.kind === "bus" ? 310 : 390) : down("s", "arrowdown") ? -300 : 0;
-      v.speed += accel * dt;
-      v.speed *= Math.pow(down(" ") ? .86 : .989, dt * 60);
-      const maxSpeed = ((v.kind === "bus" ? 370 : v.kind === "van" ? 440 : 540) + (v.own ? engineLevel * 75 : 0)) * (v.own && carHealth<30 ? .65 : 1);
-      v.speed = Math.max(-165, Math.min(maxSpeed, v.speed));
+      const isBus = v.kind === "bus", isVan = v.kind === "van";
+      const headingX = Math.cos(v.angle), headingY = Math.sin(v.angle);
+      let forwardSpeed = (v.vx || 0) * headingX + (v.vy || 0) * headingY;
+      let lateralSpeed = -(v.vx || 0) * headingY + (v.vy || 0) * headingX;
+      const throttle = (down("w", "arrowup") ? 1 : 0) - (down("s", "arrowdown") ? 1 : 0);
       const steer = (down("d", "arrowright") ? 1 : 0) - (down("a", "arrowleft") ? 1 : 0);
-      if (Math.abs(v.speed) > 7) v.angle += steer * (v.kind === "bus" ? 1.55 : 2.05) * dt * Math.sign(v.speed) * Math.min(1, Math.abs(v.speed) / 105);
-      const nx = v.x + Math.cos(v.angle) * v.speed * dt, ny = v.y + Math.sin(v.angle) * v.speed * dt;
-      if (!isBlocked(nx, ny, v.kind === "bus" ? 18 : 14)) { v.x = nx; v.y = ny; }
-      else { v.speed *= -.18; if(v.own)carHealth=Math.max(0,carHealth-7); toastTimer = Math.max(toastTimer, .35); }
-      // A little give when clipping another road user.
+      const baseMax = isBus ? 315 : isVan ? 370 : 425;
+      const maxSpeed = (baseMax + (v.own ? engineLevel * 55 : 0)) * (v.own && carHealth < 30 ? .65 : 1);
+
+      if (throttle > 0) {
+        if (forwardSpeed < -5) forwardSpeed = Math.min(0, forwardSpeed + 620 * dt);
+        else forwardSpeed = Math.min(maxSpeed, forwardSpeed + (isBus ? 255 : 340) * dt);
+      } else if (throttle < 0) {
+        if (forwardSpeed > 5) forwardSpeed = Math.max(0, forwardSpeed - 690 * dt);
+        else forwardSpeed = Math.max(-115, forwardSpeed - 220 * dt);
+      } else {
+        forwardSpeed = damp(forwardSpeed, .42, dt);
+      }
+
+      if (down(" ")) {
+        forwardSpeed = Math.abs(forwardSpeed) < 14 ? 0 : forwardSpeed - Math.sign(forwardSpeed) * 900 * dt;
+        lateralSpeed = damp(lateralSpeed, 8.5, dt);
+      } else {
+        // Tyres resist sideways drift; vans and buses carry a little more weight.
+        lateralSpeed = damp(lateralSpeed, isBus ? 2.4 : isVan ? 3.7 : 4.8, dt);
+      }
+
+      const speedFactor = Math.min(1, Math.abs(forwardSpeed) / 95);
+      const steerRate = isBus ? 1.05 : isVan ? 1.38 : 1.65;
+      if (Math.abs(forwardSpeed) > 3) {
+        v.angle += steer * steerRate * (.18 + .82 * speedFactor) * dt * Math.sign(forwardSpeed);
+      }
+
+      const hx = Math.cos(v.angle), hy = Math.sin(v.angle);
+      v.vx = hx * forwardSpeed - hy * lateralSpeed;
+      v.vy = hy * forwardSpeed + hx * lateralSpeed;
+      const velocity = clampMagnitude(v.vx, v.vy, maxSpeed);
+      v.vx = velocity.x; v.vy = velocity.y;
+      const radius = isBus ? 20 : isVan ? 16 : 14;
+      const vehicleMove = moveBody(v, v.vx * dt, v.vy * dt, radius);
+      if (vehicleMove.hitX || vehicleMove.hitY) {
+        const impact = Math.abs(forwardSpeed);
+        v.vx *= -.12; v.vy *= -.12;
+        if (v.own && impact > 70 && (v.impactCooldown || 0) <= 0) {
+          carHealth = Math.max(0, carHealth - Math.min(16, Math.round(impact / 45)));
+          v.impactCooldown = .8;
+          toast("Bump! Vehicle condition: " + carHealth + "%");
+        }
+      }
+      v.impactCooldown = Math.max(0, (v.impactCooldown || 0) - dt);
+      // Soft vehicle-to-vehicle collisions transfer momentum instead of teleporting cars.
       for (const other of traffic) {
         if (other === v) continue;
-        if (Math.hypot(v.x - other.x, v.y - other.y) < 25) { v.speed *= -.42; other.speed *= .35; if(v.own)carHealth=Math.max(0,carHealth-4); break; }
+        const minDistance = (v.kind === "bus" ? 31 : 25);
+        const dx = v.x - other.x, dy = v.y - other.y, d = Math.hypot(dx, dy);
+        if (d > .001 && d < minDistance) {
+          const nx = dx / d, ny = dy / d;
+          v.vx += nx * 45; v.vy += ny * 45;
+          if (v.own && Math.abs(forwardSpeed) > 90 && (v.impactCooldown || 0) <= 0) {
+            carHealth = Math.max(0, carHealth - 4); v.impactCooldown = .8;
+            toast("Traffic collision. Vehicle condition: " + carHealth + "%");
+          }
+          break;
+        }
       }
+      const forwardNow = v.vx * Math.cos(v.angle) + v.vy * Math.sin(v.angle);
+      v.speed = forwardNow;
       player.x = v.x; player.y = v.y; player.angle = v.angle;
     }
 
+    // Ambient traffic follows its lane and eases into junction stops.
     for (const v of traffic) {
       if (v === player.vehicle || v.own) continue;
       if (v.stopped > 0) { v.stopped -= dt; continue; }
@@ -517,27 +652,44 @@
         if (v.y < -55) v.y = WORLD.h + 48;
       }
     }
+
+    // Pedestrians now use the same collision-safe wall sliding as the player.
     for (const person of pedestrians) {
       person.turn -= dt;
-      if (person.turn <= 0) { person.angle += between(-1.55, 1.55); person.turn = between(1, 4); }
-      const nx = person.x + Math.cos(person.angle) * person.speed * dt;
-      const ny = person.y + Math.sin(person.angle) * person.speed * dt;
-      if (!isBlocked(nx, ny, 6)) { person.x = nx; person.y = ny; }
-      else person.angle += Math.PI * .72;
+      if (person.turn <= 0) { person.angle += between(-1.1, 1.1); person.turn = between(1.4, 4); }
+      const moveX = Math.cos(person.angle) * person.speed * dt;
+      const moveY = Math.sin(person.angle) * person.speed * dt;
+      const moved = moveBody(person, moveX, moveY, 5.5);
+      if (moved.hitX || moved.hitY) {
+        person.angle += Math.PI * between(.55, .95);
+        person.turn = between(.5, 1.2);
+      }
     }
+
+    // A spring camera with a gentle look-ahead removes the old hard follow / lag wobble.
     const follow = player.vehicle || player;
-    camera.x += (follow.x - width / 2 - camera.x) * Math.min(1, dt * 5);
-    camera.y += (follow.y - height / 2 - camera.y) * Math.min(1, dt * 5);
-    camera.x = Math.max(0, Math.min(WORLD.w - width, camera.x));
-    camera.y = Math.max(0, Math.min(WORLD.h - height, camera.y));
+    const look = player.vehicle ? .2 : .11;
+    const targetX = follow.x + (player.vehicle ? (follow.vx || 0) : player.vx) * look - width / 2;
+    const targetY = follow.y + (player.vehicle ? (follow.vy || 0) : player.vy) * look - height / 2;
+    const spring = 42, damping = 12.5;
+    camera.vx += (targetX - camera.x) * spring * dt;
+    camera.vy += (targetY - camera.y) * spring * dt;
+    camera.vx = damp(camera.vx, damping, dt);
+    camera.vy = damp(camera.vy, damping, dt);
+    camera.x += camera.vx * dt; camera.y += camera.vy * dt;
+    const maxCameraX = Math.max(0, WORLD.w - width), maxCameraY = Math.max(0, WORLD.h - height);
+    if (camera.x < 0) { camera.x = 0; camera.vx = 0; }
+    if (camera.y < 0) { camera.y = 0; camera.vy = 0; }
+    if (camera.x > maxCameraX) { camera.x = maxCameraX; camera.vx = 0; }
+    if (camera.y > maxCameraY) { camera.y = maxCameraY; camera.vy = 0; }
+
     if (toastTimer > 0) { toastTimer -= dt; if (toastTimer <= 0) ui.toast.classList.remove("show"); }
-    if(elapsed-lastAutosave>30){save();lastAutosave=elapsed;}
+    if (elapsed - lastAutosave > 30) { save(); lastAutosave = elapsed; }
     if (rain) {
       while (particles.length < 125) particles.push({ x: Math.random() * width, y: Math.random() * height, speed: between(380, 640), drift: between(-130, -70) });
       for (const p of particles) { p.x += p.drift * dt; p.y += p.speed * dt; if (p.y > height + 15) { p.y = -15; p.x = Math.random() * width; } }
     } else particles.length = 0;
   }
-
   function roundedRect(c, x, y, w, h, r) {
     c.beginPath(); c.roundRect(x, y, w, h, r);
   }
@@ -714,12 +866,37 @@
   }
   function drawPlayer() {
     if (player.vehicle) return;
-    ctx.save(); ctx.translate(player.x, player.y); ctx.rotate(player.angle);
-    ctx.fillStyle = "#0005"; ctx.beginPath(); ctx.ellipse(2, 5, 9, 5, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#e2e9d9"; roundedRect(ctx, -6, -7, 12, 15, 4); ctx.fill();
-    ctx.fillStyle = "#24363a"; ctx.fillRect(-5, 2, 4, 5); ctx.fillRect(2, 2, 4, 5);
-    ctx.fillStyle = "#d9ad8b"; ctx.beginPath(); ctx.arc(0, -7, 4, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#594334"; ctx.beginPath(); ctx.arc(0, -9, 4, Math.PI, Math.PI * 2); ctx.fill();
+    const speed = Math.hypot(player.vx, player.vy);
+    const moving = speed > 5;
+    const gait = moving ? Math.sin(player.walkPhase) : Math.sin(elapsed * 1.8) * .06;
+    const bob = moving ? Math.abs(Math.sin(player.walkPhase * 2)) * 1.1 : 0;
+    ctx.save();
+    ctx.translate(player.x, player.y + bob);
+    ctx.rotate(player.angle);
+    // Soft contact shadow, feet, jacket and head remain legible at a glance.
+    ctx.fillStyle = "#0005";
+    ctx.beginPath(); ctx.ellipse(1, 5, 9, 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#24363a"; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-3, 3); ctx.lineTo(-3 + gait * 2.5, 9);
+    ctx.moveTo(3, 3); ctx.lineTo(3 - gait * 2.5, 9);
+    ctx.stroke();
+    ctx.strokeStyle = "#d9ad8b"; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(-6, -3); ctx.lineTo(-7 - gait * 1.6, 1);
+    ctx.moveTo(6, -3); ctx.lineTo(7 + gait * 1.6, 1);
+    ctx.stroke();
+    ctx.fillStyle = "#e2e9d9";
+    roundedRect(ctx, -6, -7, 12, 14, 4); ctx.fill();
+    ctx.fillStyle = "#a8bcae";
+    roundedRect(ctx, -5, -5, 10, 8, 3); ctx.fill();
+    ctx.fillStyle = "#d9ad8b";
+    ctx.beginPath(); ctx.arc(0, -8, 4.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#594334";
+    ctx.beginPath(); ctx.arc(0, -10, 4, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#25363b";
+    ctx.fillRect(2, -8, 2, 1.5);
     ctx.restore();
   }
   function drawTrafficLights() {
