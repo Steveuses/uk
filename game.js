@@ -252,7 +252,7 @@
       player.x = saved.x; player.y = saved.y;
       cash=Number.isFinite(Number(saved.cash))?Number(saved.cash):250;deliveries=Number(saved.deliveries)||0;
       campaignStep=Math.max(0,Math.min(campaign.length,Number(saved.campaignStep)||0));campaignComplete=!!saved.campaignComplete||campaignStep>=campaign.length;
-      reputation=Number(saved.reputation)||0;engineLevel=Math.max(0,Math.min(2,Number(saved.engineLevel)||0));carHealth=Math.max(0,Math.min(100,Number(saved.carHealth)||100));
+      reputation=Number(saved.reputation)||0;engineLevel=Math.max(0,Math.min(2,Number(saved.engineLevel)||0));carHealth=Math.max(0,Math.min(100,Number.isFinite(Number(saved.carHealth))?Number(saved.carHealth):100));
       if(Array.isArray(saved.postcards))postcards.forEach((card,i)=>{card.found=saved.postcards.includes(i);});if(Array.isArray(saved.visitedDistricts))visitedDistricts=new Set(saved.visitedDistricts);
       if(saved.car&&Number.isFinite(saved.car.x)&&Number.isFinite(saved.car.y)){ownCar.x=saved.car.x;ownCar.y=saved.car.y;ownCar.angle=Number(saved.car.angle)||ownCar.angle;ownCar.color=saved.car.color||ownCar.color;ownCar.kind=saved.car.kind||ownCar.kind;}
     }
