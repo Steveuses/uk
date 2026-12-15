@@ -25,7 +25,7 @@ Then visit http://localhost:8000.
 
 ## Game features
 
-**Latest update: Version 2.1 — movement and handling overhaul.**
+**Latest update: Version 2.2 — drifting, tyre marks, pedestrian collisions and character facing.**
 
 ### A complete story
 Seven connected chapters take you through Northbridge and introduce its residents: Mo at the Copper Kettle, Arthur at the station, the market traders, the Victoria Gardens volunteers and Len at Riverside Motors. Complete the final chapter to reach the story ending. After the ending screen, continue playing in open free roam.
@@ -53,9 +53,11 @@ Visit your flat, The Copper Kettle café, Canal View Stores, Riverside Motors an
 - Diagonal movement is normalised, so moving diagonally is not faster than moving straight.
 - The character turns smoothly to face the direction of travel and has an animated walking/running gait.
 - Circle-based collision checks and swept movement prevent clipping through walls and let the character slide along edges.
-- Vehicle handling now models engine force, braking, rolling drag and tyre grip, with different steering and weight for cars, vans and buses.
-- Vehicle impacts preserve movement along the wall rather than abruptly reversing all motion. Vehicle condition still degrades on heavier collisions.
-- The camera now uses a damped spring and a small movement look-ahead for a smoother follow.
+- Vehicle handling models acceleration, braking, tyre grip and lateral slip, with different steering and weight for cars, vans and buses.
+- Hold **SPACE** while steering at speed to break rear traction, swing the car into a handbrake drift and leave fading twin tyre marks. Hard corners and wet roads can also produce smaller slides.
+- Vehicle impacts preserve movement along kerbs and walls. Collisions with pedestrians now trigger a visible knockdown, push the NPC clear of the vehicle, then let them recover; on-foot contact also nudges pedestrians aside.
+- Character facing follows the direction of player input with smoother turning, clearer face orientation and a separate ground shadow.
+- The camera uses a damped spring and movement look-ahead for a smoother follow.
 
 ### World life and visuals
 The city features moving traffic, buses, vans, pedestrians, traffic lights, road crossings, double-yellow kerb lines, bus stops, red telephone and post boxes, street lamps, benches, bins, detailed rooftops, a day/night cycle, rain effects and layered lighting.
@@ -71,7 +73,7 @@ Progress is saved automatically every 30 seconds, when completing activities, wh
 | Shift | Sprint on foot |
 | E | Enter / leave a vehicle; leave an interior |
 | F | Interact, talk, collect, deliver or enter a location |
-| Space | Handbrake |
+| Space | Handbrake / drift |
 | M | City map |
 | J | Journal and progress |
 | H | Field guide |
