@@ -243,7 +243,7 @@
     { title:"The Last Letter", target:"Northbridge Central", x:2010, y:1582, detail:"One last trip to the station. The community has left something there for you.", reward:250, line:"Arthur: This is from everyone. Northbridge is better with you in it. Welcome home." }
   ];
   let cash=250,deliveries=0,mission=null,started=false,paused=false;
-  let campaignStep=0,campaignComplete=false,reputation=0,engineLevel=0;
+  let campaignStep=0,campaignComplete=false,reputation=0,engineLevel=0,visitedDistricts=new Set();
   let carHealth=100,food=0,currentInterior=null,overlay=null,soundOn=true,audioContext=null;
   let toastTimer=0,rain=false,elapsed=0,gameHour=9.7,last=0,lastAutosave=0,particles=[];
   try {
@@ -253,7 +253,7 @@
       cash=Number.isFinite(Number(saved.cash))?Number(saved.cash):250;deliveries=Number(saved.deliveries)||0;
       campaignStep=Math.max(0,Math.min(campaign.length,Number(saved.campaignStep)||0));campaignComplete=!!saved.campaignComplete||campaignStep>=campaign.length;
       reputation=Number(saved.reputation)||0;engineLevel=Math.max(0,Math.min(2,Number(saved.engineLevel)||0));carHealth=Math.max(0,Math.min(100,Number(saved.carHealth)||100));
-      if(Array.isArray(saved.postcards))postcards.forEach((card,i)=>{card.found=saved.postcards.includes(i);});
+      if(Array.isArray(saved.postcards))postcards.forEach((card,i)=>{card.found=saved.postcards.includes(i);});if(Array.isArray(saved.visitedDistricts))visitedDistricts=new Set(saved.visitedDistricts);
       if(saved.car&&Number.isFinite(saved.car.x)&&Number.isFinite(saved.car.y)){ownCar.x=saved.car.x;ownCar.y=saved.car.y;ownCar.angle=Number(saved.car.angle)||ownCar.angle;ownCar.color=saved.car.color||ownCar.color;ownCar.kind=saved.car.kind||ownCar.kind;}
     }
   } catch (_) {}
@@ -309,7 +309,7 @@
   const objective=$("objective"),objectiveText=$("objectiveText"),objectiveBar=$("objectiveBar"),weatherLabel=$("weather");
   const interiorPanel=$("interiorPanel"),infoPanel=$("infoPanel"),roomTitle=$("roomTitle"),roomDescription=$("roomDescription"),roomActions=$("roomActions"),roomCanvas=$("roomCanvas"),roomCtx=roomCanvas.getContext("2d");
   const infoTitle=$("infoTitle"),infoText=$("infoText"),infoEyebrow=$("infoEyebrow");
-  const statsExtra=document.createElement("div");statsExtra.innerHTML='<div class="statline"><span>Reputation</span><b id="repValue">0</b></div><div class="statline"><span>Vehicle condition</span><b id="carValue">100%</b></div>';$("stats").appendChild(statsExtra);
+  const statsExtra=document.createElement("div");statsExtra.innerHTML='<div class="statline"><span>Reputation</span><b id="repValue">0</b></div><div class="statline"><span>Vehicle condition</span><b id="carValue">100%</b></div><div class="statline"><span>Districts explored</span><b id="districtValue">1/20</b></div>';$("stats").appendChild(statsExtra);
   const roomSpecs={
     home:{title:"Your Flat",desc:"Your own little place on Millbank. Put your feet up, save your progress and get ready for another day.",actions:[["rest","Get some rest","Skip to morning · restore stamina"],["save","Save your game","Keep your story, money and discoveries"]]},
     cafe:{title:"The Copper Kettle",desc:"A warm little café with steamed-up windows, strong tea and Mo behind the counter.",actions:[["tea","A proper cuppa · £5","Restore your energy"],["snack","Toastie and tea · £12","Restore stamina and get a little extra food"]]},
@@ -343,7 +343,7 @@
 
   function toast(message) { ui.toast.textContent = message; ui.toast.classList.add("show"); toastTimer = 3.4; }
   function playSound(frequency=520,duration=.09){if(!soundOn)return;try{const AudioCtx=window.AudioContext||window.webkitAudioContext;if(!AudioCtx)return;const ac=window.__northbridgeAudio||(window.__northbridgeAudio=new AudioCtx());if(ac.state==="suspended")ac.resume();const osc=ac.createOscillator(),gain=ac.createGain();osc.type="sine";osc.frequency.value=frequency;gain.gain.setValueAtTime(.0001,ac.currentTime);gain.gain.exponentialRampToValueAtTime(.045,ac.currentTime+.012);gain.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+duration);osc.connect(gain);gain.connect(ac.destination);osc.start();osc.stop(ac.currentTime+duration+.02);}catch(_){}}
-  function save(){try{const p=player.vehicle||player;localStorage.setItem("northbridge-save",JSON.stringify({x:p.x,y:p.y,cash,deliveries,campaignStep,campaignComplete,reputation,engineLevel,carHealth,postcards:postcards.map((c,i)=>c.found?i:null).filter(i=>i!==null),car:{x:ownCar.x,y:ownCar.y,angle:ownCar.angle,color:ownCar.color,kind:ownCar.kind}}));}catch(_){toast("Save unavailable in this browser session.");}}
+  function save(){try{const p=player.vehicle||player;localStorage.setItem("northbridge-save",JSON.stringify({x:p.x,y:p.y,cash,deliveries,campaignStep,campaignComplete,reputation,engineLevel,carHealth,postcards:postcards.map((c,i)=>c.found?i:null).filter(i=>i!==null),visitedDistricts:Array.from(visitedDistricts),car:{x:ownCar.x,y:ownCar.y,angle:ownCar.angle,color:ownCar.color,kind:ownCar.kind}}));}catch(_){toast("Save unavailable in this browser session.");}}
   function togglePause(){if(currentInterior||overlay)return;paused=!paused;ui.screen.classList.toggle("hidden",!paused);if(paused){ui.eyebrow.textContent="Take a breather";ui.title.innerHTML="GAME <span>PAUSED</span>";ui.menuText.textContent="Your Northbridge adventure is saved automatically. Use the quick tools below or head back into the city.";ui.start.textContent="Back to the city →";$("menuSound").textContent="SOUND: "+(soundOn?"ON":"OFF");save();}else{ui.eyebrow.textContent="Your city. Your story.";ui.title.innerHTML="NORTH<span>BRIDGE</span>";ui.menuText.textContent="A complete free-roam story set in a fictional UK city. Help the neighbours, explore every district, find the postcards and make Northbridge feel like home.";ui.start.textContent="Enter Northbridge →";}}
   ui.start.addEventListener("click", () => {
     if (paused) { togglePause(); return; }
@@ -428,17 +428,17 @@
   function closeInfo(){overlay=null;infoPanel.classList.remove("show");}
   function showInfo(kind){overlay=kind;infoPanel.classList.add("show");
     if(kind==="map"){infoEyebrow.textContent="NORTHBRIDGE · STREET MAP";infoTitle.textContent="Explore the city";infoText.innerHTML='<p>Green markers are work boards, gold markers are postcards, and the pale star is your current story destination.</p><canvas id="infoMap" width="620" height="500" style="width:100%;height:auto;background:#53694f;border-radius:10px"></canvas><p>Millbank Estate · Market Quarter · Old Town · Victoria Gardens · Canal Side · High Street · Central Station · Riverside.</p>';drawMinimap();const big=$("infoMap");if(big){const c=big.getContext("2d");c.drawImage(mini,0,0,big.width,big.height);const t=currentCampaign();if(t){c.fillStyle="#fff";c.beginPath();c.arc(t.x/WORLD.w*big.width,t.y/WORLD.h*big.height,9,0,Math.PI*2);c.fill();}}}
-    else if(kind==="journal"){infoEyebrow.textContent="NORTHBRIDGE · YOUR JOURNAL";infoTitle.textContent="The story so far";const t=currentCampaign();infoText.innerHTML='<div class="infoRow"><span>Story chapters</span><b>'+campaignStep+'/'+campaign.length+'</b></div><div class="infoRow"><span>Neighbourhood reputation</span><b>'+reputation+'</b></div><div class="infoRow"><span>Deliveries completed</span><b>'+deliveries+'</b></div><div class="infoRow"><span>Postcards found</span><b>'+postcards.filter(c=>c.found).length+'/'+postcards.length+'</b></div><div class="infoRow"><span>Cash</span><b>£'+cash+'</b></div><div class="infoRow"><span>Vehicle condition</span><b>'+carHealth+'%</b></div><div class="infoRow"><span>Engine tune-ups</span><b>'+engineLevel+'/2</b></div><h3>'+(t?t.title:"The Northbridge story is complete")+'</h3><p>'+(t?t.detail:"You have helped bring the neighbourhood together. Keep exploring and taking local jobs.")+'</p><p>Use the job board for repeatable courier work. Visit Riverside Motors to repair or improve your vehicle.</p>';}
+    else if(kind==="journal"){infoEyebrow.textContent="NORTHBRIDGE · YOUR JOURNAL";infoTitle.textContent="The story so far";const t=currentCampaign();infoText.innerHTML='<div class="infoRow"><span>Story chapters</span><b>'+campaignStep+'/'+campaign.length+'</b></div><div class="infoRow"><span>Neighbourhood reputation</span><b>'+reputation+'</b></div><div class="infoRow"><span>Deliveries completed</span><b>'+deliveries+'</b></div><div class="infoRow"><span>Postcards found</span><b>'+postcards.filter(c=>c.found).length+'/'+postcards.length+'</b></div><div class="infoRow"><span>Districts explored</span><b>'+visitedDistricts.size+'/20</b></div><div class="infoRow"><span>Cash</span><b>£'+cash+'</b></div><div class="infoRow"><span>Vehicle condition</span><b>'+carHealth+'%</b></div><div class="infoRow"><span>Engine tune-ups</span><b>'+engineLevel+'/2</b></div><h3>Achievements</h3><p>'+(campaignComplete?"★ Northbridge Neighbour · ":"")+(postcards.every(c=>c.found)?"★ Postcard Collector · ":"")+(deliveries>=5?"★ Courier Regular · ":"")+(visitedDistricts.size>=20?"★ City Explorer":"")+(campaignComplete||postcards.every(c=>c.found)||deliveries>=5||visitedDistricts.size>=20?"":"Your next milestone is waiting.")+'</p><h3>'+(t?t.title:"The Northbridge story is complete")+'</h3><p>'+(t?t.detail:"You have helped bring the neighbourhood together. Keep exploring and taking local jobs.")+'</p><p>Use the job board for repeatable courier work. Visit Riverside Motors to repair or improve your vehicle.</p>';}
     else if(kind==="help"){infoEyebrow.textContent="NORTHBRIDGE · FIELD GUIDE";infoTitle.textContent="How to play";infoText.innerHTML='<div class="infoRow"><span>W A S D / arrows</span><b>Move / drive</b></div><div class="infoRow"><span>SHIFT</span><b>Sprint</b></div><div class="infoRow"><span>E</span><b>Enter / leave vehicle or interior</b></div><div class="infoRow"><span>F</span><b>Talk, use, collect or deliver</b></div><div class="infoRow"><span>M</span><b>City map</b></div><div class="infoRow"><span>J</span><b>Journal</b></div><div class="infoRow"><span>R</span><b>Toggle rain</b></div><div class="infoRow"><span>SPACE</span><b>Handbrake</b></div><div class="infoRow"><span>ESC</span><b>Pause / close</b></div><p>Park before entering a shop. Your flat is a safe place to rest and save. The garage repairs and tunes your car.</p>';}
     else if(kind==="ending"){infoEyebrow.textContent="NORTHBRIDGE · THE END";infoTitle.textContent="A city feels like home";infoText.innerHTML='<p>When you arrived, Northbridge felt like somewhere you used to know. Through small favours, long drives and familiar faces, you helped the neighbours find their pride in it again.</p><p>Mo, Arthur, the market traders and Len all have a reason to smile. The story is complete — but the city is still open.</p><div class="infoRow"><span>Campaign</span><b>Complete</b></div><div class="infoRow"><span>Reputation earned</span><b>'+reputation+'</b></div><div class="infoRow"><span>Deliveries</span><b>'+deliveries+'</b></div><p>Thank you for making Northbridge yours.</p><button class="gameAction primary" id="endingContinue">CONTINUE FREE ROAM</button>';const b=$("endingContinue");if(b)b.addEventListener("click",closeInfo);}
   }
   function interact(){
     const p=player.vehicle||player;
-    if(mission&&Math.hypot(mission.x-p.x,mission.y-p.y)<108){cash+=150;deliveries++;reputation++;toast("Parcel delivered. +£150. Nice one.");mission=null;save();playSound(820,.14);return;}
+    if(mission&&Math.hypot(mission.x-p.x,mission.y-p.y)<108){cash+=150;deliveries++;reputation++;const bonus=deliveries%5===0?100:0;if(bonus)cash+=bonus;toast("Parcel delivered. +£150."+(bonus?" +£100 five-job bonus.":" Nice one."));mission=null;save();playSound(820,.14);return;}
     const chapter=currentCampaign();
     if(chapter&&Math.hypot(chapter.x-p.x,chapter.y-p.y)<115){finishCampaignStep();return;}
     const card=postcards.find(c=>!c.found&&Math.hypot(c.x-p.x,c.y-p.y)<56);
-    if(card){card.found=true;cash+=35;reputation++;toast("Postcard collected: "+card.name+". +£35");save();playSound(920,.13);return;}
+    if(card){card.found=true;cash+=35;reputation++;const all=postcards.every(c=>c.found);if(all){cash+=250;reputation+=5;toast("All 10 Northbridge postcards found! Explorer bonus +£250.");}else toast("Postcard collected: "+card.name+". +£35");save();playSound(920,.13);return;}
     const point=nearestPoint(p.x,p.y,112);
     if(!point){toast("Nothing to interact with here. Have a look around.");return;}
     if(point.kind==="job"){if(mission){toast("Finish your current delivery first.");return;}mission=choose(points.filter(q=>q.delivery));toast("Parcel collected. Deliver it to "+mission.name+" for £150.");playSound(560,.08);return;}
@@ -462,6 +462,8 @@
   function update(dt) {
     elapsed += dt;
     gameHour = (gameHour + dt * .045) % 24;
+    const traveller=player.vehicle||player,districtNow=districtAt(traveller.x,traveller.y);
+    if(!visitedDistricts.has(districtNow)){const first=visitedDistricts.size===0;visitedDistricts.add(districtNow);if(!first){cash+=25;reputation++;toast("District discovered: "+districtNow+" · +£25");}save();}
     if (!player.vehicle) {
       let dx = (down("d", "arrowright") ? 1 : 0) - (down("a", "arrowleft") ? 1 : 0);
       let dy = (down("s", "arrowdown") ? 1 : 0) - (down("w", "arrowup") ? 1 : 0);
@@ -788,7 +790,7 @@
     ui.district.textContent = districtAt(p.x, p.y);
     ui.cash.textContent = "£" + cash;
     ui.mode.textContent = player.vehicle ? (player.vehicle.kind === "bus" ? "IN THE BUS" : player.vehicle.own ? (player.vehicle.kind==="van"?"YOUR VAN":"YOUR CAR") : "BORROWED CAR") : "ON FOOT";
-    $("repValue").textContent=String(reputation);$("carValue").textContent=carHealth+"%";
+    $("repValue").textContent=String(reputation);$("carValue").textContent=carHealth+"%";$("districtValue").textContent=Math.max(1,visitedDistricts.size)+"/20";
     ui.speed.textContent = player.vehicle ? Math.round(Math.abs(player.vehicle.speed) * .17) + " mph" : "0 mph";
     ui.deliveries.textContent = String(deliveries);
     const chapter=currentCampaign();
