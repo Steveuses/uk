@@ -224,9 +224,9 @@
     }
     if (k === "e" && started && !paused) { if (currentInterior) closeInterior(); else toggleVehicle(); }
     if (k === "f" && started && !paused && !currentInterior && !overlay) interact();
-    if (k === "m" && started && !paused) showInfo("map");
-    if (k === "j" && started && !paused) showInfo("journal");
-    if (k === "h" && started && !paused) showInfo("help");
+    if (k === "m" && started && !paused) { if(overlay==="map") closeInfo(); else showInfo("map"); }
+    if (k === "j" && started && !paused) { if(overlay==="journal") closeInfo(); else showInfo("journal"); }
+    if (k === "h" && started && !paused) { if(overlay==="help") closeInfo(); else showInfo("help"); }
     if (k === "r" && started && !paused) { rain = !rain; toast(rain ? "Rain rolling in over Northbridge." : "The rain has cleared."); playSound(520,.06); }
   });
   addEventListener("keyup", e => keys.delete(e.key.toLowerCase()));
@@ -236,16 +236,16 @@
   const campaign = [
     { title:"A Friendly Face", target:"The Copper Kettle", x:1030, y:450, detail:"Head into the Copper Kettle and say hello to Mo. It has been a while since you were in the city centre.", reward:0, line:"Mo: Look who it is! Northbridge has missed you. The place is changing, but the people are still the same." },
     { title:"A Small Favour", target:"Canal View Stores", x:480, y:1515, detail:"Mo has a parcel for the owner of Canal View Stores. Take it across town and lend a hand.", reward:120, line:"Mo: Knew I could count on you. The shopkeeper says thanks — and the whole street has heard you are back." },
-    { title:"The Station Clock", target:"Northbridge Central", x:2010, y:1470, detail:"Meet railway volunteer Arthur by the old station clock. He has an idea for bringing people together.", reward:130, line:"Arthur: The station used to be the beating heart of this town. Maybe it can be again. Start by showing up." },
+    { title:"The Station Clock", target:"Northbridge Central", x:2010, y:1582, detail:"Meet railway volunteer Arthur by the old station clock. He has an idea for bringing people together.", reward:130, line:"Arthur: The station used to be the beating heart of this town. Maybe it can be again. Start by showing up." },
     { title:"Market Day", target:"Market Square", x:1010, y:470, detail:"The traders are short-handed. Visit the market and help get the square ready for the weekend.", reward:140, line:"Market trader: That's the spirit. A town is its people, not the signs over the shops." },
     { title:"A Greener Northbridge", target:"Victoria Gardens", x:1510, y:970, detail:"The volunteers at Victoria Gardens need another pair of hands. Go and check in with them.", reward:150, line:"Volunteer: Look at this place. A few neighbours, a few hours and a lot of pride. Thank you." },
     { title:"A Lift for Len", target:"Riverside Motors", x:2530, y:2030, detail:"Len at Riverside Motors has been keeping an old community van alive. Drop by and see what he needs.", reward:160, line:"Len: She's not pretty, but she gets there. You've helped more than you know. Take this for the road." },
-    { title:"The Last Letter", target:"Northbridge Central", x:2010, y:1470, detail:"One last trip to the station. The community has left something there for you.", reward:250, line:"Arthur: This is from everyone. Northbridge is better with you in it. Welcome home." }
+    { title:"The Last Letter", target:"Northbridge Central", x:2010, y:1582, detail:"One last trip to the station. The community has left something there for you.", reward:250, line:"Arthur: This is from everyone. Northbridge is better with you in it. Welcome home." }
   ];
   let cash=250,deliveries=0,mission=null,started=false,paused=false;
   let campaignStep=0,campaignComplete=false,reputation=0,engineLevel=0;
   let carHealth=100,food=0,currentInterior=null,overlay=null,soundOn=true,audioContext=null;
-  let toastTimer=0,rain=false,elapsed=0,gameHour=9.7,last=0,particles=[];
+  let toastTimer=0,rain=false,elapsed=0,gameHour=9.7,last=0,lastAutosave=0,particles=[];
   try {
     const saved = JSON.parse(localStorage.getItem("northbridge-save") || "null");
     if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
@@ -309,6 +309,7 @@
   const objective=$("objective"),objectiveText=$("objectiveText"),objectiveBar=$("objectiveBar"),weatherLabel=$("weather");
   const interiorPanel=$("interiorPanel"),infoPanel=$("infoPanel"),roomTitle=$("roomTitle"),roomDescription=$("roomDescription"),roomActions=$("roomActions"),roomCanvas=$("roomCanvas"),roomCtx=roomCanvas.getContext("2d");
   const infoTitle=$("infoTitle"),infoText=$("infoText"),infoEyebrow=$("infoEyebrow");
+  const statsExtra=document.createElement("div");statsExtra.innerHTML='<div class="statline"><span>Reputation</span><b id="repValue">0</b></div><div class="statline"><span>Vehicle condition</span><b id="carValue">100%</b></div>';$("stats").appendChild(statsExtra);
   const roomSpecs={
     home:{title:"Your Flat",desc:"Your own little place on Millbank. Put your feet up, save your progress and get ready for another day.",actions:[["rest","Get some rest","Skip to morning · restore stamina"],["save","Save your game","Keep your story, money and discoveries"]]},
     cafe:{title:"The Copper Kettle",desc:"A warm little café with steamed-up windows, strong tea and Mo behind the counter.",actions:[["tea","A proper cuppa · £5","Restore your energy"],["snack","Toastie and tea · £12","Restore stamina and get a little extra food"]]},
@@ -329,8 +330,8 @@
     const release = e => { e.preventDefault(); keys.delete(key); };
     button.addEventListener("pointerdown", e => {
       e.preventDefault();
-      if (key === "e") { if (started && !paused) toggleVehicle(); }
-      else if (key === "f") { if (started && !paused) interact(); }
+      if (key === "e") { if (started && !paused) { if(currentInterior) closeInterior(); else if(!overlay) toggleVehicle(); } }
+      else if (key === "f") { if (started && !paused && !currentInterior && !overlay) interact(); }
       else keys.add(key);
       if (button.setPointerCapture) button.setPointerCapture(e.pointerId);
     });
@@ -481,7 +482,7 @@
       const accel = down("w", "arrowup") ? (v.kind === "bus" ? 310 : 390) : down("s", "arrowdown") ? -300 : 0;
       v.speed += accel * dt;
       v.speed *= Math.pow(down(" ") ? .86 : .989, dt * 60);
-      const maxSpeed = (v.kind === "bus" ? 370 : v.kind === "van" ? 440 : 540) + (v.own ? engineLevel * 75 : 0);
+      const maxSpeed = ((v.kind === "bus" ? 370 : v.kind === "van" ? 440 : 540) + (v.own ? engineLevel * 75 : 0)) * (v.own && carHealth<30 ? .65 : 1);
       v.speed = Math.max(-165, Math.min(maxSpeed, v.speed));
       const steer = (down("d", "arrowright") ? 1 : 0) - (down("a", "arrowleft") ? 1 : 0);
       if (Math.abs(v.speed) > 7) v.angle += steer * (v.kind === "bus" ? 1.55 : 2.05) * dt * Math.sign(v.speed) * Math.min(1, Math.abs(v.speed) / 105);
@@ -528,6 +529,7 @@
     camera.x = Math.max(0, Math.min(WORLD.w - width, camera.x));
     camera.y = Math.max(0, Math.min(WORLD.h - height, camera.y));
     if (toastTimer > 0) { toastTimer -= dt; if (toastTimer <= 0) ui.toast.classList.remove("show"); }
+    if(elapsed-lastAutosave>30){save();lastAutosave=elapsed;}
     if (rain) {
       while (particles.length < 125) particles.push({ x: Math.random() * width, y: Math.random() * height, speed: between(380, 640), drift: between(-130, -70) });
       for (const p of particles) { p.x += p.drift * dt; p.y += p.speed * dt; if (p.y > height + 15) { p.y = -15; p.x = Math.random() * width; } }
@@ -785,7 +787,8 @@
     const p = player.vehicle || player;
     ui.district.textContent = districtAt(p.x, p.y);
     ui.cash.textContent = "£" + cash;
-    ui.mode.textContent = player.vehicle ? (player.vehicle.kind === "bus" ? "IN THE BUS" : "DRIVING") : "ON FOOT";
+    ui.mode.textContent = player.vehicle ? (player.vehicle.kind === "bus" ? "IN THE BUS" : player.vehicle.own ? (player.vehicle.kind==="van"?"YOUR VAN":"YOUR CAR") : "BORROWED CAR") : "ON FOOT";
+    $("repValue").textContent=String(reputation);$("carValue").textContent=carHealth+"%";
     ui.speed.textContent = player.vehicle ? Math.round(Math.abs(player.vehicle.speed) * .17) + " mph" : "0 mph";
     ui.deliveries.textContent = String(deliveries);
     const chapter=currentCampaign();
@@ -839,5 +842,6 @@
     render();
     requestAnimationFrame(frame);
   }
+  addEventListener("beforeunload",save);
   requestAnimationFrame(frame);
 })();
