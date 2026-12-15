@@ -39,7 +39,9 @@ Visit your flat, The Copper Kettle café, Canal View Stores, Riverside Motors an
 
 ### Things to do
 - Complete repeatable courier jobs for **£150** each.
-- Find the hidden Northbridge postcards for **£35** each.
+- Find all **10 Northbridge postcards** for **£35** each; collecting the full set awards a £250 explorer bonus.
+- Discover all **20 districts**; each new district after your first pays £25 and contributes to the City Explorer achievement.
+- Complete five courier runs for an extra £100 milestone bonus.
 - Build reputation by helping people and discovering the city.
 - Earn and spend cash on refreshments, repairs and upgrades.
 - Watch the time pass, explore after dark and toggle rain when you fancy a change.
