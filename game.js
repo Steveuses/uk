@@ -212,7 +212,9 @@
   addEventListener("keydown", e => {
     const k = e.key.toLowerCase();
     if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) e.preventDefault();
+    const wasDown = keys.has(k);
     keys.add(k);
+    if (wasDown) return;
     if (k === "escape" && started) togglePause();
     if (k === "e" && started && !paused) toggleVehicle();
     if (k === "f" && started && !paused) interact();
@@ -230,6 +232,7 @@
     if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
       player.x = saved.x; player.y = saved.y;
       cash = Number(saved.cash) || 250; deliveries = Number(saved.deliveries) || 0;
+      if (Array.isArray(saved.postcards)) postcards.forEach((card, i) => { card.found = saved.postcards.includes(i); });
     }
   } catch (_) {}
 
@@ -237,6 +240,15 @@
   // with the original, minimal HTML page.
   const hudStyle = document.createElement("style");
   hudStyle.textContent = `
+    #touchControls{position:fixed;left:10px;right:10px;bottom:55px;display:none;justify-content:space-between;align-items:end;pointer-events:none;z-index:5}
+    #touchControls .touchPad{display:grid;grid-template-columns:repeat(3,43px);grid-template-rows:repeat(2,43px);gap:4px}
+    #touchControls .touchActions{display:grid;grid-template-columns:repeat(2,54px);gap:5px}
+    #touchControls button{pointer-events:auto;border:1px solid #ffffff35;background:#132127cc;color:#f2f5ed;border-radius:10px;font-size:11px;font-weight:900;backdrop-filter:blur(8px);touch-action:none;user-select:none;-webkit-user-select:none}
+    #touchControls button:active{background:#bde477;color:#172321}
+    #touchControls [data-key="w"]{grid-column:2}#touchControls [data-key="a"]{grid-column:1}#touchControls [data-key="s"]{grid-column:2}#touchControls [data-key="d"]{grid-column:3;grid-row:2}
+    @media(pointer:coarse){#touchControls{display:flex}}
+    @media(max-width:650px){#touchControls{bottom:48px}}
+
     #objective{position:fixed;left:18px;bottom:18px;max-width:310px;padding:11px 14px;display:none}
     #objective .ohead{font-size:9px;letter-spacing:.16em;color:#bde477;font-weight:900;text-transform:uppercase;margin-bottom:5px}
     #objective .otext{font-size:11px;line-height:1.5;color:#e6eee8}
@@ -251,10 +263,17 @@
   document.body.insertAdjacentHTML("beforeend", `
     <div id="objective" class="panel"><div class="ohead">CITY ACTIVITY</div><div class="otext" id="objectiveText">Explore Northbridge. Find the green £ markers for work.</div><div class="obar"><i id="objectiveBar"></i></div></div>
     <div id="weather" class="panel">☀ CLEAR SKIES</div>
+    <div id="touchControls"><div class="touchPad"><button data-key="w">▲</button><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div><div class="touchActions"><button data-key="shift">RUN</button><button data-key="e">CAR</button><button data-key="f">USE</button><button data-key=" ">BRAKE</button></div></div>
     <div id="legend" class="panel">● You &nbsp; <span style="color:#bde477">●</span> Job / parcel<br><span style="color:#e8d39c">●</span> Postcard</div>
     <button id="controlsButton" class="panel">CONTROLS · H</button>
   `);
   const objective = $("objective"), objectiveText = $("objectiveText"), objectiveBar = $("objectiveBar"), weatherLabel = $("weather");
+  for (const button of document.querySelectorAll("#touchControls button[data-key]")) {
+    const key = button.getAttribute("data-key");
+    const release = e => { e.preventDefault(); keys.delete(key); };
+    button.addEventListener("pointerdown", e => { e.preventDefault(); keys.add(key); if (button.setPointerCapture) button.setPointerCapture(e.pointerId); });
+    button.addEventListener("pointerup", release); button.addEventListener("pointercancel", release); button.addEventListener("lostpointercapture", release);
+  }
   let showControls = false;
   $("controlsButton").addEventListener("click", () => { showControls = !showControls; toast(showControls ? "WASD move/drive · SHIFT sprint · E enter/exit · F interact · SPACE handbrake · R rain · ESC pause" : "Controls hidden."); });
   addEventListener("keydown", e => { if (e.key.toLowerCase() === "h" && started && !paused) { showControls = !showControls; toast(showControls ? "WASD move/drive · SHIFT sprint · E enter/exit · F interact · SPACE handbrake · R rain · ESC pause" : "Controls hidden."); } });
@@ -263,7 +282,7 @@
   function save() {
     try {
       const p = player.vehicle || player;
-      localStorage.setItem("northbridge-save", JSON.stringify({ x: p.x, y: p.y, cash, deliveries }));
+      localStorage.setItem("northbridge-save", JSON.stringify({ x: p.x, y: p.y, cash, deliveries, postcards: postcards.map((card, i) => card.found ? i : null).filter(i => i !== null) }));
     } catch (_) {}
   }
   function togglePause() {
