@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#15232a">
+<title>Northbridge — Free Roam</title>
+<style>
+:root{--ink:#edf3ef;--muted:#a1b1ab;--panel:rgba(12,22,28,.88);--line:rgba(223,239,232,.15);--lime:#bde477}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#19272b;color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}canvas{display:block;width:100%;height:100%}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 34px #0004;backdrop-filter:blur(12px)}
+#brand{position:fixed;left:18px;top:16px;padding:11px 14px;min-width:195px}.eyebrow{font-size:9px;letter-spacing:.22em;text-transform:uppercase;color:var(--lime);font-weight:900}#brandName{font-size:19px;letter-spacing:.12em;font-weight:950;line-height:1.05;margin-top:4px}#brandSub{font-size:9px;color:var(--muted);letter-spacing:.11em;margin-top:5px}
+#stats{position:fixed;left:18px;top:88px;padding:11px 14px;min-width:195px}.statline{display:flex;justify-content:space-between;gap:22px;margin:5px 0;font-size:11px;color:var(--muted)}.statline b{font-size:12px;color:var(--ink);font-variant-numeric:tabular-nums}#district{font-size:9px;color:var(--lime);letter-spacing:.14em;text-transform:uppercase;font-weight:900;margin-bottom:7px}
+#mapPanel{position:fixed;right:18px;top:16px;padding:8px}#mapTitle{font-size:9px;letter-spacing:.17em;color:var(--muted);font-weight:900;margin:0 0 6px 2px}#minimap{width:184px;height:148px;display:block;border-radius:7px;background:#26363a}
+#clock{position:fixed;right:18px;top:190px;padding:8px 10px;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+#help{position:fixed;right:18px;bottom:18px;padding:10px 12px;font-size:10px;color:var(--muted);line-height:1.8}#help b{color:var(--ink)}
+#prompt{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);padding:9px 13px;border-radius:8px;background:#0b161bd9;border:1px solid var(--line);font-size:11px;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}.key{display:inline-block;padding:2px 6px;margin-right:4px;border-radius:4px;background:#dce8df;color:#1b292c;font-weight:950;font-size:9px}
+#toast{position:fixed;left:50%;bottom:68px;transform:translate(-50%,10px);opacity:0;transition:.2s;padding:10px 14px;border:1px solid #bde47755;background:#0b161bf2;border-radius:8px;font-size:12px;pointer-events:none;max-width:min(90vw,560px);text-align:center}#toast.show{opacity:1;transform:translate(-50%,0)}
+#screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(115deg,#081117db,#08111788),radial-gradient(circle at 76% 24%,#78966b38,transparent 40%);padding:18px}#screen.hidden{display:none}
+#menu{width:min(535px,94vw);padding:30px 32px 25px}#menu h1{font-size:clamp(38px,7vw,64px);letter-spacing:-.06em;line-height:.9;margin:12px 0 14px;font-weight:950}#menu h1 span{color:var(--lime)}#menu p{font-size:13px;line-height:1.7;color:#b9c6c0;max-width:440px}.pills{display:flex;gap:7px;flex-wrap:wrap;margin:18px 0}.pill{border:1px solid var(--line);border-radius:30px;padding:6px 9px;font-size:9px;color:#cad5d0}
+button{font:inherit;cursor:pointer;border:0}#startBtn{margin-top:7px;width:100%;padding:14px 18px;border-radius:8px;background:var(--lime);color:#172321;font-weight:950;letter-spacing:.11em;text-transform:uppercase}#startBtn:hover{filter:brightness(1.08)}
+#menuControls{margin-top:15px;display:grid;grid-template-columns:1fr 1fr;gap:7px 18px;font-size:10px;color:#b9c6c0}#menuControls span{display:flex;justify-content:space-between;border-bottom:1px solid #ffffff12;padding:5px 0}#menuControls b{color:#f0f5f1}#menuFoot{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:17px;font-size:9px;color:#80928d}
+#pauseBtn{position:fixed;left:18px;bottom:18px;padding:8px 11px;font-size:10px;color:var(--muted);display:none}
+@media(max-width:650px){#brand{left:9px;top:9px;min-width:0;padding:8px 10px}#brandName{font-size:14px}#brandSub{font-size:7px}#stats{left:9px;top:69px;min-width:142px;padding:8px 10px}.statline{font-size:9px;gap:10px}.statline b{font-size:10px}#mapPanel{right:9px;top:9px;padding:6px}#minimap{width:120px;height:98px}#clock{right:9px;top:133px;font-size:8px}#help{display:none}#prompt{bottom:10px;font-size:9px}#toast{bottom:55px}#menu{padding:23px 20px}#menuControls{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="brand" class="panel"><div class="eyebrow">A living city sandbox</div><div id="brandName">NORTHBRIDGE</div><div id="brandSub">UNITED KINGDOM · EST. 1894</div></div>
+<div id="stats" class="panel"><div id="district">CITY CENTRE</div><div class="statline"><span>Cash</span><b id="cash">£250</b></div><div class="statline"><span>On the move</span><b id="mode">ON FOOT</b></div><div class="statline"><span>Speed</span><b id="speed">0 mph</b></div><div class="statline"><span>Deliveries</span><b id="deliveries">0</b></div></div>
+<div id="mapPanel" class="panel"><div id="mapTitle">NORTHBRIDGE / LOCAL MAP</div><canvas id="minimap" width="368" height="296"></canvas></div>
+<div id="clock" class="panel">MON 09:42 · DAYTIME</div>
+<div id="toast"></div><div id="prompt"><span class="key">WASD</span> Move <span style="opacity:.45">·</span> <span class="key">E</span> Enter vehicle</div>
+<div id="help" class="panel"><b>WASD</b> Move / drive &nbsp; <b>SHIFT</b> Sprint<br><b>E</b> Enter / exit car &nbsp; <b>F</b> Interact<br><b>SPACE</b> Handbrake &nbsp; <b>ESC</b> Pause</div>
+<button id="pauseBtn" class="panel">ESC · PAUSE</button>
+<div id="screen"><div id="menu" class="panel">
+<div class="eyebrow" id="menuEyebrow">Your city. Your rules.</div><h1 id="menuTitle">NORTH<span>BRIDGE</span></h1>
+<p id="menuText">A free-roam playground in a fictional UK city. Wander the high street, cruise the ring roads, explore the park and estates, or pick up a few deliveries. No missions required. Just go wherever you fancy.</p>
+<div class="pills"><span class="pill">01 / OPEN CITY</span><span class="pill">02 / DRIVE ANYWHERE</span><span class="pill">03 / DO YOUR OWN THING</span></div>
+<button id="startBtn">Enter Northbridge →</button>
+<div id="menuControls"><span><b>W A S D</b> Walk / drive</span><span><b>SHIFT</b> Sprint</span><span><b>E</b> Enter / exit car</span><span><b>F</b> Interact / deliver</span><span><b>SPACE</b> Handbrake</span><span><b>ESC</b> Pause</span></div>
+<div id="menuFoot"><span>FICTIONAL CITY · BUILT FROM SCRATCH</span><span>V1.0 · FREE ROAM</span></div>
+</div></div>
+<script src="game.js"></script>
+</body></html>
